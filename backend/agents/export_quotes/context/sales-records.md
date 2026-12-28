@@ -1,6 +1,6 @@
 # Export Quotes — Sales records
 
-> Last verified against code: 2026-12-02
+> Last verified against code: 2026-12-23
 
 ## Delivery and pilot authorization
 
@@ -36,6 +36,7 @@ Blockers that can appear:
 - Missing costs listed by the admin.
 - The Operations compliance policy does not set `quote_authorization` to Allow.
 - There is no Operations pricing policy, the gross margin is below its minimum margin, or the Operations minimum is outside 7-12.
+- The margin is outside the range for the order size, the profit is below PKR 5,000, or a USD draft has no exchange rate (D-041).
 - The freight quote is not "Verified current" (shown as `QUOTE_REQUIRED`).
 - The shipment date has passed, the supplier quotation has expired, or the exchange rate has expired.
 - The freight quote expires before the shipment date (it can still be valid today).
@@ -48,7 +49,7 @@ Other rules:
 - The shipment quantity must equal the shortlist quantity, and the unit must be pieces (`pcs`).
 - The shortlist must point to one supplier, and the supplier name in the quote must match it (ignoring case).
 - D-022 requires the approved delivery point and country for freight delivery and the Incoterm named place on DAP, DPU and DDP. The freight product and typed supplier price and currency must match every approved allocation. The price is checked as a verified supplier cost per piece in its original currency. Staff verify the original written quote and review revised inventory evidence before making a new shortlist for a change in price.
-- Margin must be between 7 and 12 percent (D-009). The Operations minimum margin can raise the floor inside 7-12. An Operations minimum outside 7-12 is a blocker until an admin publishes a corrected policy (`effective_minimum`).
+- Margin must be 12-35 percent for small orders (total seller cost below PKR 100,000), 7-12 percent for larger ones, and at least PKR 5,000 profit on every order (D-041). The Operations minimum margin can raise the floor for large orders inside 7-12. An Operations minimum outside 7-12 is a blocker until an admin publishes a corrected policy (`effective_minimum`).
 - `pricing_approved` is true only if the status is "Approved" and there are no blockers now. So an approved quote can stop being usable later, for example when it expires.
 - On approval, the record payload gets an `approval` entry with `pricing_policy_id` and `minimum_margin` (the Operations values that were checked). The audit reason repeats them. Nothing else in the payload changes.
 - The shipment date comes from the freight quote's shipment. We did not find a separate buyer delivery date on the shortlist that we could use, so only this date is checked.
@@ -59,3 +60,4 @@ Other rules:
 
 ## Change notes
 - 2026-11-25: First write-up.
+- 2026-12-22: Order-size margin ranges and minimum profit (D-041).

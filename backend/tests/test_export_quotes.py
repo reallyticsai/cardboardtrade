@@ -45,8 +45,11 @@ def test_freight_bases(mode, basis, options, amount):
     assert totals['per_kg'] == Decimal(amount) / 500
 
 
+FX_PKR = {'usd_to_pkr': '280', 'source': 'Fixture FX', 'observed_on': '2025-01-01', 'valid_until': '2099-12-01'}
+
+
 def draft(margin=10, **overrides):
-    return SalesDraft(**(dict(shortlist_id=1, freight_id=2, currency='USD', margin=margin,
+    return SalesDraft(**(dict(shortlist_id=1, freight_id=2, currency='USD', margin=margin, fx=FX_PKR,
         supplier={'supplier':'Fixture supplier','source':'Written fixture quotation',
                   'currency':'USD','unit_price':'9','moq':100,'valid_until':'2099-12-01'}) | overrides))
 
@@ -279,7 +282,6 @@ def test_searxng_adapter_uses_configured_instance_without_serpapi(monkeypatch):
 
 # --- Review round 2026-11-29: additional charge currency, destination market, audit index ---
 
-FX_PKR = {'usd_to_pkr': '280', 'source': 'Fixture FX', 'observed_on': '2025-01-01', 'valid_until': '2099-12-01'}
 
 
 def extra(amount, currency=None):
@@ -301,7 +303,7 @@ def test_additional_charge_in_other_currency_is_converted():
 
 def test_additional_charge_in_other_currency_needs_an_exchange_rate():
     with pytest.raises(ValueError, match='exchange rate'):
-        calculate(draft(additional_charges=[extra('2800', 'PKR')]), freight())
+        calculate(draft(additional_charges=[extra('2800', 'PKR')], fx=None), freight())
 
 
 def test_old_charge_payload_serialises_without_a_currency_key():
@@ -620,3 +622,67 @@ def test_pilot_limits_approval_and_honors_product_floor(tmp_path, monkeypatch):
     assert client.post(f'{third_url}/source', files=source).status_code == 200
     assert client.get(third_url).json()['pilot_can_designate'] is False
     assert client.post(f"{prefix}/pilot/{third['id']}").status_code == 409
+
+
+# --- Order-size margin ranges and minimum profit (D-041) ---
+
+def small_order(margin, unit_price='100', **overrides):
+    """100 cartons in PKR. Freight is PKR 7,000, so unit price 100 gives the PKR 17,000 cost of the owner's example."""
+    return draft(margin, currency='PKR', supplier={'supplier': 'Fixture supplier', 'source': 'Written fixture quotation',
+                 'currency': 'PKR', 'unit_price': unit_price, 'moq': 100, 'valid_until': '2099-12-01'}, **overrides)
+
+
+def small_env(tmp_path, monkeypatch):
+    actor, provider, path = sales_env(tmp_path, monkeypatch)
+    rate = api.add_freight(freight(provider_id=provider['id'], basis='route', rate='7000', currency='PKR', charges=[DELIVERY]), actor)
+    api.review('freight', rate['id'], api.Decision(action='verify', reason='Reviewed original quote'), actor)
+    return actor, rate['id'], path
+
+
+def test_small_order_uses_its_own_band_and_minimum_profit(tmp_path, monkeypatch):
+    actor, rate, _ = small_env(tmp_path, monkeypatch)
+    monkeypatch.setitem(DELIVERY, 'amount', '0')
+    good = api.add_sales(small_order(25, freight_id=rate), actor)
+    amounts = good['payload']['amounts']
+    cost = Decimal(amounts['total_seller_cost'])
+    assert Decimal(amounts['selling_price']) >= cost / Decimal('0.75') and good['blockers'] == []
+    low = api.add_sales(small_order(12, freight_id=rate), actor)
+    assert len(low['blockers']) == 1 and 'below the minimum of PKR 5,000' in low['blockers'][0]
+    for margin in (11.99, 35.01):
+        with pytest.raises(api.HTTPException) as error:
+            api.add_sales(small_order(margin, freight_id=rate), actor)
+        assert error.value.status_code == 422 and 'between 12 and 35' in error.value.detail
+
+
+def test_usd_sales_quote_needs_a_rate_for_the_pkr_rules(tmp_path, monkeypatch):
+    actor, provider, _ = sales_env(tmp_path, monkeypatch)
+    rate = api.add_freight(freight(provider_id=provider['id']), actor)
+    with pytest.raises(api.HTTPException) as error:
+        api.add_sales(draft(freight_id=rate['id'], fx=None), actor)
+    assert error.value.status_code == 422 and 'exchange rate' in error.value.detail
+
+
+def test_product_minimum_raises_but_never_lowers_a_small_order_floor(tmp_path, monkeypatch):
+    actor, rate, path = small_env(tmp_path, monkeypatch)
+    with sqlite3.connect(path) as db:
+        db.execute('CREATE TABLE buyer_match_shortlists(id INTEGER PRIMARY KEY, job_id INTEGER, payload TEXT)')
+        db.execute("INSERT INTO buyer_match_shortlists VALUES(1,1,'{\"allocations\":[{\"candidate_id\":10}]}')")
+    monkeypatch.setattr(api, 'candidates', lambda *_: [{'id': 10, 'offer': {'catalog_id': 40}}])
+    monkeypatch.setattr(api.product_margins, 'minimums', lambda _: {40: Decimal(8)})
+    with api.connection() as db:
+        assert api.approval_margin(db, small_order(25, freight_id=rate), Decimal(20000))[0] == 12
+        assert api.approval_margin(db, small_order(25, freight_id=rate), Decimal(200000))[0] == 8
+
+
+def test_estimates_table_is_added_to_an_existing_export_database(tmp_path):
+    path = tmp_path / 'trade.db'
+    with sqlite3.connect(path) as db:
+        for statement in migration.SCHEMA:
+            db.execute(statement)
+        db.execute("INSERT INTO export_records VALUES(1,'provider','{}','x','Approved',1,'2026-01-01')")
+    backup = migration.migrate(path)
+    assert backup and backup.is_file()
+    with sqlite3.connect(path) as db:
+        assert db.execute('SELECT count(*) FROM export_records').fetchone()[0] == 1
+        assert db.execute('SELECT count(*) FROM freight_estimates').fetchone()[0] == 0
+    assert migration.migrate(path) is None

@@ -24,11 +24,13 @@ from agents.operations import product_margins, quote_pilot
 from core.auth import admin as pilot_admin
 from agents.buyer_discovery.geography import buyer_market, destination_block
 from core import profit_policy
+from . import estimates
 from .pricing import (
     Description, FreightQuote, Provider, Record, SalesDraft, Shipment, calculate, freight_amounts,
 )
 
 router = APIRouter(prefix='/api/v1/export-quotes', dependencies=[Depends(admin)])
+router.include_router(estimates.router)
 Kind = Literal['provider', 'request', 'freight', 'sales']
 
 
@@ -182,7 +184,14 @@ REQUIRED_COST_LINES = {
 }
 
 
-def approval_margin(db, draft):
+def pkr_amounts(draft, amounts):
+    """Seller cost and profit in PKR, or (None, None) when a USD draft has no exchange rate."""
+    rate = draft.fx.usd_to_pkr if draft.fx else None
+    return tuple(profit_policy.to_pkr(Decimal(str(amounts[key])), draft.currency, rate)
+                 for key in ('total_seller_cost', 'gross_profit'))
+
+
+def approval_margin(db, draft, cost_pkr):
     pricing = policy(db, 'pricing')
     pilot = quote_pilot.enabled()
     if pilot:
@@ -191,6 +200,8 @@ def approval_margin(db, draft):
         default, warning = profit_policy.effective_minimum(pricing['payload'].get('minimum_margin'))
     else:
         default, warning = profit_policy.DEFAULT_BAND[0], 'A current Operations pricing policy is required'
+    if cost_pkr is not None and profit_policy.is_small(cost_pkr):
+        default = profit_policy.SMALL_BAND[0]  # the 7-12 minimums are for large orders
     configured = product_margins.minimums(db)
     floors = {}
     if configured:
@@ -202,6 +213,8 @@ def approval_margin(db, draft):
                 if item['id'] in selected:
                     catalog_id = item['offer']['catalog_id']
                     floors[catalog_id] = configured.get(catalog_id, default)
+                    if cost_pkr is not None and profit_policy.is_small(cost_pkr):
+                        floors[catalog_id] = max(floors[catalog_id], default)
     minimum = max(floors.values(), default=default)
     checked = {'pricing_policy_id': pricing['id'] if pricing and not pilot else None,
                'minimum_margin': str(minimum)}
@@ -231,7 +244,8 @@ def sales_blockers(db, payload, actor, identifier=None, check_pilot_scope=True):
         compliance = policy(db, 'compliance')
         if not compliance or compliance['payload'].get('quote_authorization') != 'Allow':
             blockers.append('Commercial quotation authorization is required in Operations')
-    minimum, warning, _ = approval_margin(db, draft)
+    cost_pkr, profit_pkr = pkr_amounts(draft, payload['amounts'])
+    minimum, warning, _ = approval_margin(db, draft, cost_pkr)
     cost = Decimal(payload['amounts']['total_seller_cost'])
     selling = Decimal(payload['amounts']['selling_price'])
     if warning:
@@ -239,9 +253,15 @@ def sales_blockers(db, payload, actor, identifier=None, check_pilot_scope=True):
     elif not selling or draft.margin < minimum or (selling - cost) / selling * 100 < minimum:
         blockers.append(f'Quote does not meet the minimum gross margin of {minimum}%')
     state = profit_policy.read(db)
-    low, high = state['band_in_use']
-    if not low <= draft.margin <= high:
-        blockers.append(f'Margin {draft.margin}% is outside the allowed band {low}-{high}%')
+    if cost_pkr is None:
+        blockers.append(profit_policy.RATE_REQUIRED)
+    else:
+        low, high = profit_policy.band_for(cost_pkr)
+        if not low <= draft.margin <= high:
+            blockers.append(f'Margin {draft.margin}% is outside the allowed band {low}-{high}% for this order size')
+        if profit_policy.profit_shortfall(profit_pkr):
+            blockers.append(f'Profit of PKR {profit_pkr:,.0f} is below the minimum of '
+                            f'PKR {profit_policy.MINIMUM_PROFIT_PKR:,} per order')
     if draft.method != state['method']:
         blockers.append(f"Quote method ({draft.method}) differs from the owner's pricing method ({state['method']})")
     if freight_status(db, row, freight) != 'Verified current':
@@ -364,9 +384,6 @@ def add_sales(draft: SalesDraft, actor=Depends(admin)):
         if market_block:
             raise HTTPException(422, market_block)
         state = profit_policy.read(db)
-        low, high = state['band_in_use']
-        if not low <= draft.margin <= high:
-            raise HTTPException(422, f'Margin must be between {low} and {high} percent')
         if draft.method is None:
             draft = draft.model_copy(update={'method': state['method_in_use']})
         elif draft.method != state['method']:
@@ -376,6 +393,13 @@ def add_sales(draft: SalesDraft, actor=Depends(admin)):
             amounts = calculate(draft, quote)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        cost_pkr, _ = pkr_amounts(draft, amounts)
+        if cost_pkr is None:
+            raise HTTPException(422, profit_policy.RATE_REQUIRED)
+        low, high = profit_policy.band_for(cost_pkr)
+        if not low <= draft.margin <= high:
+            raise HTTPException(422, f'Margin must be between {low} and {high} percent for this order size '
+                                     f'(total cost PKR {cost_pkr:,.0f})')
         payload = {'draft': draft.model_dump(mode='json'), 'shortlist_version': version,
                    'amounts': json.loads(json.dumps(amounts, default=str)), 'freight': freight,
                    'provider': provider['legal_name']}
@@ -403,7 +427,9 @@ def review(kind: Kind, identifier: int, decision: Decision, actor=Depends(admin)
             if blockers:
                 raise HTTPException(409, {'blockers': blockers})
             # Traceability: keep which pricing policy and minimum margin this approval was checked against.
-            _, _, checked = approval_margin(db, SalesDraft.model_validate(payload['draft']))
+            approved_draft = SalesDraft.model_validate(payload['draft'])
+            cost_pkr, _ = pkr_amounts(approved_draft, payload['amounts'])
+            _, _, checked = approval_margin(db, approved_draft, cost_pkr)
             db.execute('UPDATE export_records SET payload=? WHERE id=?', (json.dumps({**payload, 'approval': checked}), identifier))
             policy_label = 'pilot policy' if checked.get('pilot') else f"pricing policy {checked['pricing_policy_id']}"
             decision = Decision(action=decision.action, reason=(

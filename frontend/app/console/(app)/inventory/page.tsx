@@ -10,8 +10,9 @@ import { FAMILIES, FLUTES, LINES, ORIGIN_CITIES, PLIES } from "@/lib/trade/catal
 import { lanes, pcsPer40, pricingSettings, quote, usd, CFR_ESTIMATE_LABEL } from "@/lib/trade/pricing";
 import PricingNotes from "@/components/console/PricingNotes";
 import { PageHead, Panel, Pill, Td, Th, fmtDate, fmtInt, statusTone } from "@/components/console/ui";
+import { FilterField } from "@/components/console/workspace";
 
-export const metadata = { title: "Inventory" };
+export const metadata = { title: "Uploaded lots" };
 
 export default async function Inventory({ searchParams }: { searchParams: Promise<InvFilters & { view?: string; product?: string; page?: string }> }) {
   const user = await requireUser("inventory");
@@ -25,32 +26,37 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
   const ls = lanes();
   const qs = (extra: Record<string, string>) => new URLSearchParams({ ...(f as Record<string, string>), ...extra }).toString();
   const sel = "field !min-h-[38px] !w-auto !py-1.5 text-sm";
+  const moreSet = [f.family, f.choice, f.ply, f.flute, f.material, f.location, f.minQty].some(Boolean);
   return (
     <>
-      <PageHead title="Inventory" sub={<>{fmtInt(total.n)} lots · {fmtInt(total.pcs)} pcs · {fmtInt(total.cbm)} CBM shipping volume</>}>
+      <PageHead title="Uploaded lots" sub={<>{fmtInt(total.n)} lots · {fmtInt(total.pcs)} pcs · {fmtInt(total.cbm)} CBM shipping volume</>}>
         {canSeeCosts && <a href={`/api/console/inventory/export?${qs({})}`} className="btn btn-line !h-10 text-ink"><Download className="size-4" />Export</a>}
-        <Link href="/console/inventory?view=catalog" className="btn btn-line !h-10">Supplier catalog</Link>
         {user.role === "admin" && <Link href="/console/uploads/new" className="btn btn-ink !h-10">Upload a list</Link>}
       </PageHead>
 
       {view === "pricing" && <PricingNotes cfr={!!f.port} volume />}
       <Panel className="mb-4 p-3">
-        <form className="flex flex-wrap items-center gap-2">
-          <input name="q" defaultValue={f.q} placeholder="Search ref, SKU, vendor, description…" className="field !min-h-[38px] !w-64 !py-1.5 text-sm" />
-          <select name="vendor" defaultValue={f.vendor ?? ""} className={sel}><option value="">All vendors</option>{vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
-          <select name="family" defaultValue={f.family ?? ""} className={sel}><option value="">All families</option>{FAMILIES.map((x) => <option key={x}>{x}</option>)}</select>
-          <select name="line" defaultValue={f.line ?? ""} className={sel}><option value="">All products</option>{LINES.map((x) => <option key={x}>{x}</option>)}</select>
-          <select name="choice" defaultValue={f.choice ?? ""} className={sel}><option value="">Any choice</option><option>1st</option><option>2nd</option></select>
-          <select name="ply" defaultValue={f.ply ?? ""} className={sel}><option value="">Any ply</option>{PLIES.map((x) => <option key={x}>{x}</option>)}</select>
-          <select name="flute" defaultValue={f.flute ?? ""} className={sel}><option value="">Any flute</option>{FLUTES.filter((x) => x !== "—").map((x) => <option key={x}>{x}</option>)}</select>
-          <input name="material" defaultValue={f.material} placeholder="Board / GSM / coating" className="field !min-h-[38px] !w-40 !py-1.5 text-sm" />
-          <select name="location" defaultValue={f.location ?? ""} className={sel}><option value="">Any location</option>{ORIGIN_CITIES.map((x) => <option key={x}>{x}</option>)}</select>
-          <select name="status" defaultValue={f.status ?? "online"} className={sel}>{["online", "reserved", "sold", "offline"].map((x) => <option key={x}>{x}</option>)}</select>
-          <input name="minQty" defaultValue={f.minQty} placeholder="Min qty" className="field !min-h-[38px] !w-24 !py-1.5 text-sm" />
-          {canSeeCosts && <select name="port" defaultValue={f.port ?? ""} className={sel} title="Show CFR price to this port"><option value="">Price FOB Karachi</option>{ls.map((l) => <option key={l.code} value={l.code}>CFR {l.port} (estimate)</option>)}</select>}
+        <form className="flex flex-wrap items-end gap-3">
+          <FilterField label="Search"><input name="q" defaultValue={f.q} placeholder="Ref, SKU, vendor, description…" className="field !min-h-[38px] !w-64 !py-1.5 text-sm" /></FilterField>
+          <FilterField label="Supplier"><select name="vendor" defaultValue={f.vendor ?? ""} className={`${sel} max-w-56`}><option value="">All vendors</option>{vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></FilterField>
+          <FilterField label="Product"><select name="line" defaultValue={f.line ?? ""} className={sel}><option value="">All products</option>{LINES.map((x) => <option key={x}>{x}</option>)}</select></FilterField>
+          <FilterField label="Status"><select name="status" defaultValue={f.status ?? "online"} className={sel}>{["online", "reserved", "sold", "offline"].map((x) => <option key={x}>{x}</option>)}</select></FilterField>
+          {canSeeCosts && <FilterField label="Price to port"><select name="port" defaultValue={f.port ?? ""} className={sel} title="Show CFR price to this port"><option value="">Price FOB Karachi</option>{ls.map((l) => <option key={l.code} value={l.code}>CFR {l.port} (estimate)</option>)}</select></FilterField>}
+          <details className="w-full" open={moreSet}>
+            <summary className="cursor-pointer text-sm">More filters</summary>
+            <div className="mt-2 flex flex-wrap items-end gap-3">
+              <FilterField label="Family"><select name="family" defaultValue={f.family ?? ""} className={sel}><option value="">All families</option>{FAMILIES.map((x) => <option key={x}>{x}</option>)}</select></FilterField>
+              <FilterField label="Choice"><select name="choice" defaultValue={f.choice ?? ""} className={sel}><option value="">Any choice</option><option>1st</option><option>2nd</option></select></FilterField>
+              <FilterField label="Ply"><select name="ply" defaultValue={f.ply ?? ""} className={sel}><option value="">Any ply</option>{PLIES.map((x) => <option key={x}>{x}</option>)}</select></FilterField>
+              <FilterField label="Flute"><select name="flute" defaultValue={f.flute ?? ""} className={sel}><option value="">Any flute</option>{FLUTES.filter((x) => x !== "—").map((x) => <option key={x}>{x}</option>)}</select></FilterField>
+              <FilterField label="Material"><input name="material" defaultValue={f.material} placeholder="Board / GSM / coating" className="field !min-h-[38px] !w-44 !py-1.5 text-sm" /></FilterField>
+              <FilterField label="Location"><select name="location" defaultValue={f.location ?? ""} className={sel}><option value="">Any location</option>{ORIGIN_CITIES.map((x) => <option key={x}>{x}</option>)}</select></FilterField>
+              <FilterField label="Minimum quantity"><input name="minQty" defaultValue={f.minQty} placeholder="Min qty" className="field !min-h-[38px] !w-28 !py-1.5 text-sm" /></FilterField>
+            </div>
+          </details>
           <input type="hidden" name="view" value={view} />
           <button className="btn btn-ink !h-[38px] !px-4 text-sm">Apply</button>
-          <Link href="/console/inventory" className="px-2 text-sm text-stone hover:text-ink">Reset</Link>
+          <Link href="/console/inventory" className="self-center px-2 text-sm text-stone hover:text-ink">Reset</Link>
           <span className="ml-auto flex overflow-hidden rounded-[6px] border border-line text-sm">
             {canSeeCosts && <Link href={`?${qs({ view: "pricing" })}`} className={`px-3 py-1.5 ${view === "pricing" ? "bg-ink text-white" : "bg-white"}`}>Pricing</Link>}
             <Link href={`?${qs({ view: "specs" })}`} className={`px-3 py-1.5 ${view === "specs" ? "bg-ink text-white" : "bg-white"}`}>Specs</Link>
@@ -98,7 +104,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
           </tbody>
         </table>
         {view === "pricing" && <p className="border-t border-line px-4 py-3 text-[12px] text-stone">{f.port ? `${CFR_ESTIMATE_LABEL}. ` : ""}Volume assumption pending (OQ-051).</p>}
-        {!rows.length && <p className="p-10 text-center text-stone">No lots match these filters.</p>}
+        {!rows.length && <p className="p-10 text-center text-stone">No lots to show. Demo stock is hidden here. If you set filters, try fewer of them.</p>}
         {rows.length >= 500 && <p className="border-t border-line px-4 py-3 text-sm text-stone">Showing the first 500. Narrow the filters to find more lots.</p>}
       </Panel>
     </>

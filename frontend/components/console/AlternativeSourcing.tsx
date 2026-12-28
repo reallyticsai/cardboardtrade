@@ -18,7 +18,7 @@ type Row = { id: number; requirement_id: number; status: string; research_state:
 type Req = { id: number; buyer_name: string; payload: { product: string; quantity: string; unit: string } };
 
 const btn = "btn btn-line !h-9 !px-3 text-xs";
-const panel = "rounded-xl border border-line bg-paper";
+const panel = "rounded-[8px] border border-line bg-paper";
 async function api<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch("/api/console/buyer-matching/sourcing" + path, { method: body === undefined ? "GET" : "POST", body: body === undefined ? undefined : JSON.stringify(body), headers: body === undefined ? undefined : { "content-type": "application/json" }, cache: "no-store" });
   const d = await r.json();

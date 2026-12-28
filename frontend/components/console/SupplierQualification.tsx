@@ -12,6 +12,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { PageHead, Panel, Pill, Stat, LoadingSkeleton } from "./ui";
+import { TabBar, useUrlTab } from "./Tabs";
 
 type Finding = {
   category: string;
@@ -181,7 +182,7 @@ function SourceLink({ url }: { url: string }) {
 }
 
 export default function SupplierQualification() {
-  const [tab, setTab] = useState("Supplier Verification");
+  const [tab, setTab] = useUrlTab(["Supplier Verification", "Market Prices"], "Supplier Verification");
   const [summary, setSummary] = useState<Summary | null>(null);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [prices, setPrices] = useState<Price[]>([]);
@@ -295,8 +296,8 @@ export default function SupplierQualification() {
   return (
     <article data-testid="qualification-dashboard">
       <PageHead
-        title="Supplier Verification & Market Prices"
-        sub="Evidence-based evaluation with final Admin review."
+        title="Supplier Qualification"
+        sub="Check supplier evidence and market prices, with the final decision made by an admin."
       >
         <AgentConnectionBadge endpoint="/api/console/qualification/summary" />
         <button className={buttonClass} onClick={() => void refresh()}>
@@ -330,23 +331,12 @@ export default function SupplierQualification() {
         <Stat label="In progress" value={summary?.active ?? "—"} />
         <Stat label="Market references" value={summary?.benchmarks ?? "—"} />
       </div>
-      <div
-        role="tablist"
-        aria-label="Qualification workflows"
-        className="mb-5 flex gap-5 border-b border-line"
-      >
-        {["Supplier Verification", "Market Prices"].map((name) => (
-          <button
-            role="tab"
-            aria-selected={tab === name}
-            key={name}
-            className={`border-b-2 py-3 text-sm ${tab === name ? "border-accent font-semibold text-accent" : "border-transparent text-stone"}`}
-            onClick={() => setTab(name)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
+      <TabBar
+        label="Qualification workflows"
+        tabs={["Supplier Verification", "Market Prices"]}
+        active={tab}
+        onChange={setTab}
+      />
       {tab === "Supplier Verification" ? (
         <section
           role="tabpanel"

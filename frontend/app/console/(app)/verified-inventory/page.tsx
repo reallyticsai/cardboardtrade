@@ -4,7 +4,7 @@ import { EmptyState, ErrorState, FilterBar, FilterField, Pagination, StatusBadge
 import { requireUser } from "@/lib/trade/auth";
 import { portalGet, toInt } from "@/lib/trade/supplier-workspace";
 
-export const metadata = { title: "Verified Virtual Inventory" };
+export const metadata = { title: "Verified stock" };
 
 type Lot = {
   id: number; vendor_id: number; supplier: string; product: string; category: string; material: string; gsm: number | null; ply: number | null;
@@ -30,7 +30,7 @@ export default async function VerifiedInventory({ searchParams }: { searchParams
   const query = new URLSearchParams({ page: String(page) });
   for (const [k, v] of Object.entries(filters)) if (v) query.set(k, v);
   const result = await portalGet<Data>(`/admin/inventory?${query}`);
-  const head = <PageHead title="Verified Virtual Inventory" sub="Ready stock that is currently verified: company, document, product and stock approved by a reviewer, confirmed in the last 7 days, price still valid. Nothing else appears here." />;
+  const head = <PageHead title="Verified stock" sub="Ready stock that is currently verified: company, document, product and stock approved by a reviewer, confirmed in the last 7 days, price still valid. Nothing else appears here." />;
   if (!result.ok) return <>{head}<ErrorState what="Verified inventory" failure={result} retryHref="/console/verified-inventory" /></>;
   const d = result.data, s = d.summary;
   const filtered = Object.values(filters).some((v, i) => v && i !== 3);
@@ -39,7 +39,7 @@ export default async function VerifiedInventory({ searchParams }: { searchParams
     <SummaryStrip items={[
       { label: "Verified lots", value: s.lots }, { label: "Pieces", value: fmtInt(s.pieces) }, { label: "Suppliers", value: s.suppliers },
       { label: "Price expiring (14 d)", value: s.expiring, href: "?freshness=expiring" },
-      { label: "Approved, no longer current", value: s.approved_not_current }, { label: "Awaiting review", value: s.awaiting_review, href: "/console/verification?kind=stock" },
+      { label: "Approved, no longer current", value: s.approved_not_current }, { label: "Awaiting review", value: s.awaiting_review, href: user.role === "admin" ? "/console/verification?kind=stock" : undefined },
     ]} />
     <FilterBar resetHref="/console/verified-inventory">
       <FilterField label="Product, supplier or location"><input name="q" defaultValue={q} maxLength={160} className={`${inputClass} w-56`} /></FilterField>
@@ -54,7 +54,7 @@ export default async function VerifiedInventory({ searchParams }: { searchParams
     <Panel className="overflow-x-auto">
       {d.items.length === 0 ? (
         <EmptyState title={filtered ? "No verified lot matches these filters" : "No verified stock yet"}
-          actions={<><Link className="btn btn-ink !h-9 !px-3 text-sm" href="/console/verification?kind=stock">Verification Center</Link><Link className="btn !h-9 !px-3 text-sm" href="/console/uploads">Catalog and list uploads</Link><Link className="btn !h-9 !px-3 text-sm" href="/console/admin/agents/supplier-stock">Stock Monitor</Link></>}>
+          actions={<>{user.role === "admin" && <Link className="btn btn-ink !h-9 !px-3 text-sm" href="/console/verification?kind=stock">Verification</Link>}<Link className="btn !h-9 !px-3 text-sm" href="/console/uploads">List uploads</Link>{user.role === "admin" && <Link className="btn !h-9 !px-3 text-sm" href="/console/admin/agents/supplier-stock">Stock Monitor</Link>}</>}>
           {filtered ? "Clear a filter to see more." : <>A stock lot becomes verified when a reviewer approves the supplier&apos;s company profile, a business document, the product and the stock lot, the supplier confirmed the quantity in the last 7 days, and the price is still valid. {s.awaiting_review > 0 && <>{s.awaiting_review} stock lot(s) are waiting for review now. </>}{s.approved_not_current > 0 && <>{s.approved_not_current} approved lot(s) are no longer current because they went stale or expired; ask the supplier to reconfirm.</>}</>}
         </EmptyState>
       ) : (
@@ -63,7 +63,7 @@ export default async function VerifiedInventory({ searchParams }: { searchParams
           <tbody>{d.items.map((l) => (
             <tr key={l.id} className="hover:bg-bone/60">
               <Td>{user.role === "admin" ? <Link className="font-medium hover:underline" href={`/console/verified-inventory/${l.id}`}>{l.product}</Link> : l.product}</Td>
-              <Td><Link className="hover:underline" href={`/console/vendors/${l.vendor_id}`}>{l.supplier}</Link></Td>
+              <Td>{user.role === "admin" ? <Link className="hover:underline" href={`/console/vendors/${l.vendor_id}`}>{l.supplier}</Link> : l.supplier}</Td>
               <Td>{[l.category, l.material].filter(Boolean).join(" · ") || "—"}</Td>
               <Td>{l.length_mm} × {l.width_mm} × {l.height_mm}{l.gsm ? ` · ${l.gsm} gsm` : ""}{l.ply ? ` · ${l.ply}-ply` : ""}</Td>
               <Td className="text-right tabular-nums">{fmtInt(l.quantity)}</Td><Td className="text-right tabular-nums">{fmtInt(l.moq)}</Td>

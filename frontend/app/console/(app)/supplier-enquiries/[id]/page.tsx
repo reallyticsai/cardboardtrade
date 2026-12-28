@@ -68,7 +68,7 @@ export default async function SupplierEnquiry({ params, searchParams }: { params
   const { ok, err } = await searchParams;
   const result = await applicationsGet<Detail>(`/applications/${id}`);
   if (!result.ok && result.status === 404) notFound();
-  const crumbs = <Breadcrumbs items={[{ label: "Supplier Enquiries", href: "/console/supplier-enquiries" }, { label: id.slice(0, 8) }]} />;
+  const crumbs = <Breadcrumbs items={[{ label: "Enquiries", href: "/console/supplier-enquiries" }, { label: id.slice(0, 8) }]} />;
   if (!result.ok) return <>{crumbs}<ErrorState what="This application" failure={result} retryHref={here(id)} /></>;
   const { application: a, history, similar, vendor_matches, linked_vendor, invitation, reviewers } = result.data;
   const details = JSON.parse(a.details) as Record<string, string>;
@@ -82,8 +82,8 @@ export default async function SupplierEnquiry({ params, searchParams }: { params
     </PageHead>
     <Flash ok={ok ? cleanMessage(ok) : undefined} err={err ? cleanMessage(err) : undefined} />
 
-    <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
-      <div className="grid content-start gap-4">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
+      <div className="grid min-w-0 grid-cols-1 content-start gap-4">
         <Section title="Application data" note="Exactly what the supplier entered on the public form.">
           <dl>
             <Fact label="Company">{a.company}</Fact>
@@ -124,7 +124,7 @@ export default async function SupplierEnquiry({ params, searchParams }: { params
         </Section>
       </div>
 
-      <div className="grid content-start gap-4">
+      <div className="grid min-w-0 grid-cols-1 content-start gap-4">
         <Section title="Next step">
           {a.status === "Approved" ? (
             linked_vendor ? <div className="grid gap-2 text-sm">
@@ -161,7 +161,7 @@ export default async function SupplierEnquiry({ params, searchParams }: { params
               <button name="action" value="Rejected" className={`${smallBtn} !border-[#a12d16] !text-[#a12d16]`}>Reject</button>
               {open && <button name="action" value="Approved" className="btn btn-ink !h-9 !px-3 text-sm">Approve</button>}
             </div>
-            <p className="text-[12px] text-stone">Approve does not verify the supplier. It only allows an invitation. Company, documents and stock are verified separately in the Verification Center.</p>
+            <p className="text-[12px] text-stone">Approve does not verify the supplier. It only allows an invitation. Company, documents and stock are verified separately in Verification.</p>
           </form>
         </Section>
 

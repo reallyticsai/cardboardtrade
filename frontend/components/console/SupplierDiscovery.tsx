@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Panel, Pill, LoadingSkeleton } from "./ui";
+import { PageHead, Panel, Pill, LoadingSkeleton } from "./ui";
+import { TabBar, useUrlTab } from "./Tabs";
 import AgentConnectionBadge from "./AgentConnectionBadge";
 
 type Match = { kind: string; id: number; name: string; reasons: string[] };
@@ -49,7 +50,7 @@ export default function SupplierDiscovery() {
   const refreshSequence = useRef(0);
   const [preview, setPreview] = useState<{ input: ResearchInput; result: Preview } | null>(null);
   const detailDialog = useRef<HTMLDialogElement>(null);
-  const [tab, setTab] = useState("Suppliers");
+  const [tab, setTab] = useUrlTab(["Suppliers", "History"], "Suppliers");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -114,9 +115,10 @@ export default function SupplierDiscovery() {
   const displayedSchedule = scheduleDirty ? scheduleDraft : summary?.schedule ?? scheduleDraft;
   async function retry() { setLoading(true); setError(""); await refresh(); }
 
-  return <Panel className="mb-8 p-4 sm:p-6"><article data-testid="agent-dashboard" data-agent-id="supplier-discovery">
-    <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="mb-2 text-xs text-stone">Supplier agent 01</p><h1 className="text-[2rem] leading-tight">Supplier Discovery</h1><p className="mt-2 text-sm text-stone">Find suppliers. Review the evidence. Build your pipeline.</p></div><AgentConnectionBadge endpoint="/api/console/discovery/summary" /></div>
-    <div className="mt-5 flex flex-wrap items-center gap-3"><button className="btn btn-accent disabled:opacity-50" disabled={!canRun} title={disabledReason} onClick={() => void perform(async () => {
+  return <article data-testid="agent-dashboard" data-agent-id="supplier-discovery">
+    <PageHead title="Supplier Discovery" sub="Find suppliers, review the evidence and build your pipeline."><AgentConnectionBadge endpoint="/api/console/discovery/summary" /></PageHead>
+    <Panel className="mb-8 p-4 sm:p-6">
+    <div className="flex flex-wrap items-center gap-3"><button className="btn btn-accent disabled:opacity-50" disabled={!canRun} title={disabledReason} onClick={() => void perform(async () => {
       const input = { ...research, mode: researchMode, seed_urls: researchMode === "manual" ? [sourceUrl.trim()] : [], source_permission_confirmed: researchMode === "manual" && permission };
       setPreview({ input, result: await api<Preview>("jobs/preview", input) });
     })}>Run Now</button><button className="btn btn-line" aria-expanded={settingsOpen} aria-controls="discovery-settings" onClick={() => setSettingsOpen(!settingsOpen)}>Settings</button><button className="btn btn-line disabled:opacity-50" disabled={busy || !summary?.schedule.enabled} onClick={() => void perform(async () => { await api("schedule/pause", {}); setNotice("Schedule paused. No future runs will start. Use Cancel Job to stop current research."); })}>Pause Automation</button><button className="btn btn-line disabled:opacity-50" disabled={busy || !summary || summary.schedule.enabled || !(summary.configuration.automatic_ready || summary.configuration.seed_urls.length)} onClick={() => void perform(async () => { await api("schedule/resume", {}); setNotice("Schedule enabled. See Settings for the saved due time and scheduler runtime."); })}>Resume Automation</button>{summary?.active && summary.latest_job && <button className="btn btn-line disabled:opacity-50" disabled={busy} onClick={() => void perform(async () => { await api(`jobs/${summary.latest_job!.id}/cancel`, {}); setNotice("Job cancelled. Saved evidence remains available; no automatic retry."); })}>Cancel Job</button>}{disabledReason && !summary?.active && <span className="text-xs text-stone">{disabledReason} Open Settings to configure research.</span>}</div>
@@ -257,7 +259,7 @@ export default function SupplierDiscovery() {
       <p id="discovery-requirements" className="text-xs leading-5 text-stone md:col-span-3">{disabledReason || (researchMode === "automatic" ? "Ready for automatic search. No supplier URL is needed. Search results are validated and crawled under the configured source policy." : "Ready to research the selected permitted sources.")} City is optional. Discovery never approves a vendor.</p>
     </div>
     </section>
-    <div role="tablist" aria-label="Discovery views" className="mt-6 flex gap-5 border-b border-line">{["Suppliers", "History"].map((name) => <button role="tab" key={name} aria-selected={tab === name} aria-controls={`discovery-${name}`} className={`border-b-2 py-3 text-sm ${tab === name ? "border-accent font-semibold text-accent" : "border-transparent text-stone"}`} onClick={() => setTab(name)}>{name}</button>)}</div>
+    <div className="mt-6"><TabBar label="Discovery views" tabs={["Suppliers", "History"]} active={tab} onChange={setTab} panelId={`discovery-${tab}`} /></div>
     {summary?.latest_job && <div role="status" className="mt-4 rounded border border-line bg-bone/50 p-3 text-sm">Job #{summary.latest_job.id}: {summary.latest_job.status} &middot; {summary.latest_job.stage}{!["Running", "Queued"].includes(summary.latest_job.status) && <span> &middot; New {summary.latest_job.found} &middot; Duplicates {summary.latest_job.duplicates} &middot; Failed {summary.latest_job.failed} &middot; Skipped {summary.latest_job.skipped}</span>}{summary.latest_job.error && <p className="mt-1 text-red-800">{summary.latest_job.error}</p>}</div>}
     <section id="discovery-Suppliers" hidden={tab !== "Suppliers"}>
     <div className="mt-6 grid gap-3 md:grid-cols-4">{(["q", "city", "product"] as const).map((field) => <label key={field} className="text-xs">{field === "q" ? "Search suppliers" : `Filter ${field}`}<input className="field mt-1" value={filters[field]} onChange={(e) => { setPage(1); setFilters({ ...filters, [field]: e.target.value }); }} /></label>)}<label className="text-xs">Review status<select className="field mt-1" value={filters.status} onChange={(e) => { setPage(1); setFilters({ ...filters, status: e.target.value }); }}><option value="">All statuses</option>{["Pending Review", "Reviewed", "Dismissed", "Duplicate"].map((s) => <option key={s}>{s}</option>)}</select></label></div>
@@ -351,5 +353,5 @@ export default function SupplierDiscovery() {
       )}
     </section>}
     </section>
-  </article></Panel>;
+  </Panel></article>;
 }

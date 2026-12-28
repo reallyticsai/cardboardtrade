@@ -18,6 +18,15 @@ SCHEMA = (
        created_at TEXT NOT NULL)""",
 )
 
+# One row per uploaded price: country, courier, service and weight. Rows are never edited; each upload is a new batch.
+ESTIMATES = """CREATE TABLE freight_estimates (
+       id INTEGER PRIMARY KEY, batch INTEGER NOT NULL, file_name TEXT NOT NULL, fingerprint TEXT NOT NULL,
+       country TEXT NOT NULL, provider TEXT NOT NULL, service TEXT NOT NULL, kg TEXT NOT NULL,
+       base_pkr TEXT NOT NULL, extras_pkr TEXT NOT NULL, usd_to_pkr TEXT NOT NULL, days TEXT NOT NULL,
+       size_rule_known INTEGER NOT NULL, status TEXT NOT NULL, scope TEXT NOT NULL, source TEXT NOT NULL,
+       compiled_at TEXT NOT NULL, actor_id INTEGER NOT NULL, imported_at TEXT NOT NULL,
+       UNIQUE(batch, country, provider, service, kg))"""
+
 INDEX = 'CREATE INDEX IF NOT EXISTS export_audit_record ON export_audit(record_id)'
 
 
@@ -27,12 +36,19 @@ def migrate(path: Path):
     stamp = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')
     backup = path.with_name(f'{path.name}.pre-export-{stamp}.bak')
     with closing(sqlite3.connect(path, timeout=30)) as source:
-        if source.execute("SELECT 1 FROM sqlite_master WHERE name='export_records'").fetchone():
+        def exists(name):
+            return source.execute('SELECT 1 FROM sqlite_master WHERE name=?', (name,)).fetchone()
+
+        statements = () if exists('freight_estimates') else (ESTIMATES,)
+        if exists('export_records'):
             if not source.execute("SELECT 1 FROM sqlite_master WHERE name='export_audit'").fetchone():
                 raise RuntimeError('Incomplete export schema requires investigation')
-            with source:  # additive and safe to repeat: no rows change
-                source.execute(INDEX)
-            return None
+            if not statements:
+                with source:  # additive and safe to repeat: no rows change
+                    source.execute(INDEX)
+                return None
+        else:
+            statements = (*SCHEMA, *statements)
         with closing(sqlite3.connect(backup)) as target:
             source.backup(target)
             if target.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
@@ -41,7 +57,7 @@ def migrate(path: Path):
         with source:
             source.execute('BEGIN IMMEDIATE')
             before = source.execute('PRAGMA foreign_key_check').fetchall()
-            for statement in (*SCHEMA, INDEX):
+            for statement in (*statements, INDEX):
                 source.execute(statement)
             if source.execute('PRAGMA foreign_key_check').fetchall() != before:
                 raise RuntimeError('Export migration changed foreign-key integrity')

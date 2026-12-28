@@ -25,10 +25,12 @@ export default async function AgentDetail({ params, searchParams }: { params: Pr
   const user = await requireUser(id === "buyer-matching" ? "buyerConversation" : agent.salesCanOpen ? "buyerWork" : "admin");
   const showResearch = user.role === "admin" && process.env.CARDBOARD_PROFILE?.trim().toLowerCase() !== "store";
   const category = agent.group === "Buyer agents" ? "buyer" : agent.group === "Shared operations" ? "operations" : "supplier";
-  const back = user.role === "admin" ? <Link className="mb-4 inline-flex min-h-10 items-center text-sm text-stone hover:text-accent focus-visible:outline-2 focus-visible:outline-accent" href={`/console/admin/agents?category=${category}`}>← All agents</Link> : null;
+  // These screens are also section tabs, so the way back to all agents matters less there.
+  const sectionScreen = ["buyer-rfq", "buyer-matching", "buyer-intent", "supplier-catalog", "supplier-stock"].includes(id);
+  const back = user.role === "admin" ? <Link className={`inline-flex min-h-10 items-center text-stone hover:text-accent focus-visible:outline-2 focus-visible:outline-accent ${sectionScreen ? "mb-1 ml-auto flex w-fit text-xs" : "mb-4 text-sm"}`} href={`/console/admin/agents?category=${category}`}>← All agents</Link> : null;
   return <>
     {back}
-    {user.role === "admin" && <AgentStatusPanel agent={agent} />}
+    {user.role === "admin" && <AgentStatusPanel key={agent.id} agent={agent} />}
     {id === "ops-pricing" ? <OperationsDashboard agent="pricing" />
       : id === "ops-compliance" ? <OperationsDashboard agent="compliance" />
       : id === "supplier-discovery" ? <SupplierDiscovery />
@@ -38,6 +40,6 @@ export default async function AgentDetail({ params, searchParams }: { params: Pr
       : id === "buyer-discovery" ? <BuyerDiscovery initialTab={tab} />
       : id === "buyer-rfq" ? <BuyerRFQDashboard canEdit={user.role === "admin"} />
       : id === "buyer-intent" ? <BuyerIntentDashboard showResearch={user.role === "admin"} />
-      : <BuyerMatchDashboard showResearch={showResearch} />}
+      : <BuyerMatchDashboard showResearch={showResearch} isAdmin={user.role === "admin"} />}
   </>;
 }

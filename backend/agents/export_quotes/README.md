@@ -1,7 +1,7 @@
 # Export Quotes
 
 > An internal tool for recording freight providers, freight rates and export sales quotes, and for checking the price maths. It never sends anything outside the company.
-> Last verified against code: 2026-12-02
+> Last verified against code: 2026-12-27
 
 ## What it does
 An admin uses it to keep a list of freight providers, to save shipment requests, to record freight rates from those providers, and to build a sales quote on top of an approved supplier shortlist. The module works out the freight cost, the seller's total cost and the selling price. Every record starts as "Pending review" and a human must approve or verify it. The module sends no email and calls no outside service.
@@ -11,7 +11,8 @@ An admin uses it to keep a list of freight providers, to save shipment requests,
 |---|---|
 | `api.py` | HTTP routes, review rules, and the checks that block a sales quote |
 | `pricing.py` | Data shapes for shipments, freight quotes and sales drafts, plus the price calculations |
-| `migration.py` | One-off script that adds the two export tables, after taking a backup |
+| `estimates.py` | Courier estimates from an uploaded CSV, and the order check ("can we make money?") |
+| `migration.py` | One-off script that adds the export tables, after taking a backup |
 
 There is no `schema.sql` for this module. The tables are made only by `migration.py`.
 
@@ -27,6 +28,9 @@ Prefix: `/api/v1/export-quotes`. Guard: `admin` (imported from `agents/buyer_int
 | `POST /freight` | Add a freight rate quote from a provider |
 | `POST /sales` | Build a sales quote from a freight quote and an approved supplier shortlist |
 | `POST /records/{kind}/{id}/review` | Approve, verify or reject a record |
+| `GET /estimates` | The newest uploaded courier rates |
+| `POST /estimates/import` | Upload a rates CSV |
+| `POST /estimates/check` | Price one parcel order for each courier: Go, Maybe or No. Saves nothing |
 
 ## Background work
 None. `backend/main.py` mounts the router. The release initializer
@@ -37,6 +41,7 @@ start. The standalone command remains available for controlled maintenance.
 Created by `migration.py` (not by the app at startup):
 - `export_records` (one row per provider, request, freight quote or sales quote; the details are stored as JSON)
 - `export_audit` (one row per event on a record)
+- `freight_estimates` (uploaded courier prices, added 2026-12-22; each upload is a new batch). A database that already has the export tables needs the migration run once more. Until then only the order check returns 503
 
 It reads these tables from other modules: `buyer_match_shortlists` (and the candidates behind them), and the Operations tables (through `enforce_action` and `policy`): `ops_policy_versions`, `ops_evaluations`, `ops_decisions`.
 
@@ -48,12 +53,13 @@ None of its own. `migration.py` finds the database the same way as the rest of t
 - **Used by:** only `backend/main.py` (mounts the router). The Next.js route `frontend/app/api/console/export-quotes/[...path]/route.ts` forwards browser calls to it.
 
 ## Console UI
-- `frontend/components/console/ExportQuotes.tsx`, shown as the "Export Quotations" tab inside `BuyerDiscoveryManager.tsx`. Sales rows show the supplier and shortlist.
+- `frontend/components/console/ExportQuotes.tsx`. The console pages `/console/quotations` and `/console/freight/shipments` each show one part of it; the "Export Quotations" tab inside `BuyerDiscoveryManager.tsx` still shows it too. Courier rates and the order check have their own pages under `/console/freight`. Sales rows show the supplier and shortlist.
 - `frontend/app/api/console/export-quotes/[...path]/route.ts` is the proxy. It only forwards GET and POST.
 
 ## Tests
 | Test file | What it checks |
 |---|---|
+| `backend/tests/test_freight_estimates.py` | Rates upload, weight rounding, out-of-date rates, and every order check result |
 | `backend/tests/test_export_quotes.py` | Freight pricing bases, margin maths, currency and trade-term rules, the migration backup, review gates, and sales approval |
 
 The same file also holds some buyer-discovery tests (international page evidence, crawl failure, SearXNG). They are not about export quotes.
@@ -68,6 +74,7 @@ To run this module's tests: `cd backend; .venv\Scripts\python -m pytest tests/te
 | [context/freight.md](context/freight.md) | Freight quotes, status, and review |
 | [context/sales-records.md](context/sales-records.md) | Sales quotes, blockers and approval |
 | [context/pricing-calc.md](context/pricing-calc.md) | How freight and selling prices are worked out |
+| [context/order-check.md](context/order-check.md) | Courier estimates and the order check |
 
 ## Known gaps
 
@@ -80,7 +87,7 @@ Related open questions: OQ-004, OQ-024, in [docs/OPEN_QUESTIONS.md](../../../doc
 - An extra charge on a sales draft can now carry its own `currency`. If it is missing, the draft currency is used. A different currency needs the draft's exchange rate, or the quote is refused.
 - New index: `export_audit(record_id)`, added by the migration (also on databases that already have the tables).
 - The record creator can also approve it. See OQ-030. D-022 binds the delivered Incoterm named place, product and supplier pricing to the reviewed requirement and shortlist.
-- Pricing method and band (2026-12-02, D-009): the method is always gross margin, and the margin must be 7-12 percent (422 otherwise). The Operations minimum can raise the floor inside 7-12. If the Operations minimum is outside 7-12, the quote shows a blocker until an admin publishes a corrected pricing policy. A saved quote that no longer fits the policy shows a blocker. The rules are in `core/profit_policy.py` (`read`, `effective_minimum`).
+- Pricing method and band (D-009, changed by D-041): the method is always gross margin. The margin must be 12-35 percent for small orders (total seller cost below PKR 100,000), 7-12 percent for larger ones, and at least PKR 5,000 profit on every order. A margin outside the range gives a 422, and low profit is a blocker. A USD quote needs an exchange rate so these PKR limits can be checked. The Operations minimum can raise the floor for large orders inside 7-12. A product minimum can raise the floor for any order. If the Operations minimum is outside 7-12, the quote shows a blocker until an admin publishes a corrected pricing policy. A saved quote that no longer fits the policy shows a blocker. The rules are in `core/profit_policy.py` (`read`, `effective_minimum`).
 - Door-to-door delivery (2026-12-02, D-010): a sales quote can be approved only on DAP, DPU or DDP. The verified freight quote must itself include seller-paid `delivery`. On DDP it must also include `import_clearance` and `duties_taxes`. A manual line in the sales draft does not count as verified evidence. `door_to_door_blockers` in `api.py` makes these blockers. A draft can still be saved with blockers.
 - Sales rows are labelled with the supplier and the shortlist number (for example "Supplier · shortlist #12"), not the freight forwarder. The console label is set in `ExportQuotes.tsx`.
 - UI: `ExportQuotes.tsx` now has forms for every step, a blockers list, "Not binding - blockers", approve off while blockers exist, and audit history.

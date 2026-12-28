@@ -5,11 +5,12 @@ import { matchBuyers } from "@/lib/trade/match";
 import { pricingSettings, quote } from "@/lib/trade/pricing";
 import { createDraft } from "@/lib/trade/sendout";
 import { PageHead } from "@/components/console/ui";
+import { Breadcrumbs } from "@/components/console/workspace";
 import Steps from "@/components/console/Steps";
 import PricingNotes from "@/components/console/PricingNotes";
 import ListingPicker, { type Listing } from "@/components/console/ListingPicker";
 
-export const metadata = { title: "Buyer Sendouts" };
+export const metadata = { title: "New sendout" };
 
 async function start(fd: FormData) {
   "use server";
@@ -42,7 +43,8 @@ export default async function Listings() {
   });
   return (
     <>
-      <PageHead title="Buyer Sendouts" sub="Pick one or more vendor listings. Vendor names stay internal: buyers only ever see Cardboard Package." />
+      <Breadcrumbs items={[{ label: "Sendouts", href: "/console/sendouts" }, { label: "New sendout" }]} />
+      <PageHead title="New sendout" sub="Pick one or more vendor listings. Vendor names stay internal: buyers only ever see Cardboard Package." />
       <Steps active={0} />
       <PricingNotes settingsLink={false} />
       <ListingPicker listings={listings} action={start} />

@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { cookies } from "next/headers";
 import InviteLink, { type InviteState } from "@/components/console/InviteLink";
 import { PageHead, Panel } from "@/components/console/ui";
+import { Breadcrumbs } from "@/components/console/workspace";
 import { requireUser } from "@/lib/trade/auth";
 import { backendBase } from "@/lib/trade/backend-proxy";
 import { attempt } from "@/lib/trade/supplier-workspace";
@@ -32,7 +32,7 @@ async function issue(_previous: InviteState, form: FormData): Promise<InviteStat
 export default async function BuyerAccessPage() {
   await requireUser("buyerAccess");
   return <>
-    <Link className="mb-4 inline-block underline" href="/console/buyer-conversations">Back to buyer conversations</Link>
+    <Breadcrumbs items={[{ label: "Conversations", href: "/console/buyer-conversations" }, { label: "Invite a buyer" }]} />
     <PageHead title="Invite a buyer" sub="Give your customer private access to conversations, documents and delivery updates." />
     <Panel className="max-w-xl p-5">
       <InviteLink action={issue} linkLabel="Buyer invitation link">

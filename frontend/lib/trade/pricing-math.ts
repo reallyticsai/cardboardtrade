@@ -5,7 +5,8 @@
  * Owner decision D-009 (2026-12-02): gross margin, price = cost / (1 - m), m between 7 and 12 percent, the same rule as
  * backend/core/profit_policy.py. The old profit_* settings rows are ignored. Console price lists are INDICATIVE
  * (FOB / CFR estimate): binding door-to-door quotes are made in Export Quotes with verified freight, customs and
- * delivery costs (D-010).
+ * delivery costs (D-010). These lists are for container-size orders. Small parcel orders use 12 to 35 percent (D-041),
+ * which only the backend applies.
  */
 
 export type ProfitMethod = "gross_margin" | "markup";

@@ -1,12 +1,12 @@
 import InviteLink, { type InviteState } from "@/components/console/InviteLink";
 import { PageHead, Panel } from "@/components/console/ui";
-import { Breadcrumbs, ErrorState } from "@/components/console/workspace";
+import { ErrorState } from "@/components/console/workspace";
 import { Flash, Section, fieldClass, smallBtn } from "@/components/console/supplier-ui";
 import { requireUser } from "@/lib/trade/auth";
 import { portal } from "@/lib/trade/supplier-portal";
 import { attempt, cleanMessage, finish, portalGet } from "@/lib/trade/supplier-workspace";
 
-export const metadata = { title: "Manage supplier access" };
+export const metadata = { title: "Supplier access" };
 
 const href = "/console/verification/suppliers";
 
@@ -41,8 +41,7 @@ export default async function ManageSuppliers({ searchParams }: { searchParams: 
   await requireUser("supplierReview");
   const [result, query] = await Promise.all([portalGet<{ items: Supplier[] }>("/admin/managed-suppliers"), searchParams]);
   return <>
-    <Breadcrumbs items={[{ label: "Verification Center", href: "/console/verification" }, { label: "Manage supplier access" }]} />
-    <PageHead title="Manage supplier access" sub="Create a verified supplier record and issue a one-time invitation for the supplier to set up their login." />
+    <PageHead title="Supplier access" sub="Create a verified supplier record and issue a one-time invitation for the supplier to set up their login." />
     <Flash ok={cleanMessage(query.ok)} err={cleanMessage(query.err)} />
     <div className="grid gap-4 lg:grid-cols-[1fr_1.25fr]">
       <Section title="Onboard a supplier" note="Use this form after checking the company's facility in Pakistan.">

@@ -1,18 +1,20 @@
 import Link from "next/link";
 import { PageHead, Panel, Td, Th, fmtDate } from "@/components/console/ui";
-import { EmptyState, ErrorState, FilterBar, FilterField, Pagination, StatusBadge, SummaryStrip, inputClass } from "@/components/console/workspace";
+import { EmptyState, ErrorState, FilterBar, FilterField, Notice, Pagination, StatusBadge, SummaryStrip, inputClass } from "@/components/console/workspace";
 import { kindHelp, kindLabel } from "@/components/console/supplier-ui";
 import { requireUser } from "@/lib/trade/auth";
 import { portalGet, toInt } from "@/lib/trade/supplier-workspace";
-
-export const metadata = { title: "Verification Center" };
 
 const kinds = ["company", "document", "product", "catalog", "stock"];
 type Item = { id: number; revision_id: number; vendor_id: number; supplier: string; kind: string; title: string; status: string; created_at: string; age_days: number | null; assigned_name: string | null; facts: Record<string, string | number> };
 type Data = { items: Item[]; more: boolean; total: number; page_size: number; by_kind: Record<string, number>; by_status: Record<string, number>; reviewers: { id: number; name: string }[]; assignments_enabled: boolean };
 
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
+  return { title: (await searchParams).kind === "product" ? "Product approvals" : "Verification" };
+}
+
 export default async function VerificationCenter({ searchParams }: { searchParams: Promise<{ kind?: string; status?: string; q?: string; assigned?: string; page?: string }> }) {
-  await requireUser("supplierReview");
+  const user = await requireUser("supplierReview");
   const f = await searchParams;
   const kind = kinds.find((k) => k === f.kind) ?? "";
   const status = ["open", "pending", "changes_requested", "approved", "rejected", "all"].find((s) => s === f.status) ?? "open";
@@ -23,9 +25,14 @@ export default async function VerificationCenter({ searchParams }: { searchParam
   if (kind) query.set("kind", kind);
   if (assigned) query.set("assigned", assigned);
   const result = await portalGet<Data>(`/admin/verification?${query}`);
-  const head = <PageHead title="Verification Center" sub="Every supplier claim is checked by a person before it counts as verified. Company, document, product and stock decisions are separate. AI reports are advice only and never verify anything.">
-    <Link className="btn btn-line" href="/console/verification/suppliers">Manage supplier access</Link>
-  </PageHead>;
+  // Supplier access is a tab beside this page, except when an admin views product approvals (Virtual Inventory tabs).
+  const approvals = kind === "product";
+  const head = <>
+    <PageHead title={approvals ? "Product approvals" : "Verification"} sub="Every supplier claim is checked by a person before it counts as verified. Company, document, product and stock decisions are separate. AI reports are advice only and never verify anything.">
+      {approvals && user.role === "admin" && <Link className="btn btn-line !h-10" href="/console/verification/suppliers">Manage supplier access</Link>}
+    </PageHead>
+    {approvals && user.role === "admin" && <Notice>Imported catalog rows are reviewed in <Link className="underline" href="/console/admin/agents/supplier-catalog">Catalog review</Link>.</Notice>}
+  </>;
   if (!result.ok) return <>{head}<ErrorState what="The verification queue" failure={result} retryHref="/console/verification" /></>;
   const d = result.data;
   const tab = (value: string) => `?${new URLSearchParams({ status, q, ...(value ? { kind: value } : {}) })}`;
@@ -51,7 +58,7 @@ export default async function VerificationCenter({ searchParams }: { searchParam
     </FilterBar>
     <Panel className="overflow-x-auto">
       {d.items.length === 0 ? (
-        <EmptyState title="Nothing to review here" actions={<><Link className="btn !h-9 !px-3 text-sm" href="/console/supplier-invitations">Supplier Invitations</Link><Link className="btn !h-9 !px-3 text-sm" href="/console/supplier-enquiries">Supplier Enquiries</Link></>}>
+        <EmptyState title="Nothing to review here" actions={user.role === "admin" ? <><Link className="btn !h-9 !px-3 text-sm" href="/console/supplier-invitations">Supplier invitations</Link><Link className="btn !h-9 !px-3 text-sm" href="/console/supplier-enquiries">Supplier enquiries</Link></> : <Link className="btn !h-9 !px-3 text-sm" href="/console/verification/suppliers">Supplier access</Link>}>
           Items appear when an invited supplier submits their company profile, a business document PDF, a product, a catalog file or a stock lot in the Supplier Portal. Verified status is only ever set here, by a reviewer.
         </EmptyState>
       ) : (

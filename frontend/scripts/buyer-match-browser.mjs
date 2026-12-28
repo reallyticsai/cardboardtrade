@@ -9,7 +9,7 @@ const tab=async t=>page.getByRole('tab',{name:t,exact:true}).click();
 async function get(path){const r=await context.request.get(base+'/'+path);expect(r.status()).toBe(200);return r.json();}
 try{
  await context.request.post('http://127.0.0.1:8030/qa/restore');
- await page.goto(root+'/console/admin/agents/buyer-matching');await expect(page.getByRole('heading',{name:'Buyer Match Assistant',exact:true})).toBeVisible();await expect(page.getByRole('complementary',{name:'QA environment'})).toBeVisible();
+ await page.goto(root+'/console/admin/agents/buyer-matching');await expect(page.getByRole('heading',{name:'Matching',exact:true})).toBeVisible();await expect(page.getByRole('complementary',{name:'QA environment'})).toBeVisible();
  for(const t of ['Overview','Buyer Requirements','Inventory Matches','Match Comparisons','Sourcing Shortlists','Pending Review','Match History','Settings'])await tab(t);checks.push('eight real dashboard sections');
  await page.getByLabel('Candidate limit',{exact:true}).fill('0');await page.getByRole('button',{name:'Save Settings',exact:true}).click();await expect(page.getByRole('alert')).toBeVisible();
  await page.getByLabel('Candidate limit',{exact:true}).fill('100');await page.getByLabel('Admin has reviewed and acknowledges these ranking weights for internal proposals').check();await page.getByRole('button',{name:'Save Settings',exact:true}).click();await expect(page.getByRole('status')).toContainText('Matching settings saved');await page.reload();await tab('Settings');await expect(page.getByLabel('Admin has reviewed and acknowledges these ranking weights for internal proposals')).toBeChecked();checks.push('settings validation acknowledgment and refresh persistence');

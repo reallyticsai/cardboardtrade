@@ -7,6 +7,7 @@ import { optionsOf } from "@/lib/trade/mail";
 import { portByCode } from "@/lib/trade/catalog";
 import { generateMessages, getSendout, messages, sendTest } from "@/lib/trade/sendout";
 import { PageHead, Panel, Pill } from "@/components/console/ui";
+import { Breadcrumbs, Notice, SummaryStrip } from "@/components/console/workspace";
 import Steps from "@/components/console/Steps";
 import PricingNotes from "@/components/console/PricingNotes";
 import { CFR_ESTIMATE_LABEL } from "@/lib/trade/pricing";
@@ -72,25 +73,29 @@ export default async function Compose({ params, searchParams }: { params: Promis
   );
   return (
     <>
-      <PageHead title="Buyer Sendouts" />
+      <Breadcrumbs items={[{ label: "Sendouts", href: "/console/sendouts" }, { label: s.name || "Sendout" }]} />
+      <PageHead title={s.name || "Sendout"} sub="Write and review each email before sending." />
       <Steps active={2} id={id} />
       {o.includePrice && <PricingNotes cfr={o.incoterm === "CFR"} />}
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
-        {[[msgs.length, "Emails"], [langs.size, "Languages"], [o.attachList ? "Excel" : "None", "Attachment"], [sender?.initials ?? "—", "Sending as"]].map(([v, l]) => <Panel key={String(l)} className="p-4"><p className="font-display text-2xl">{v}</p><p className="label-mono text-stone">{l}</p></Panel>)}
-      </div>
-      {testFile && <p className="mb-4 rounded-[6px] bg-[#e6f2ea] px-4 py-3 text-sm text-[#1f6b3a]">Test email written. {testFile !== "smtp" ? <a className="underline" href={`/api/console/files/outbox/${testFile}`}>Download the .eml</a> : "Sent through SMTP."}</p>}
+      <SummaryStrip items={[
+        { label: "Emails", value: msgs.length },
+        { label: "Languages", value: langs.size },
+        { label: "Attachment", value: o.attachList ? "Excel" : "None" },
+        { label: "Sending as", value: sender?.initials },
+      ]} />
+      {testFile && <Notice tone="good">Test email written. {testFile !== "smtp" ? <a className="underline" href={`/api/console/files/outbox/${testFile}`}>Download the .eml</a> : "Sent through SMTP."}</Notice>}
 
       <div className="grid gap-6 xl:grid-cols-[24rem_1fr]">
         <Panel className="self-start p-5">
           <form action={saveBase} className="space-y-3">
             <input type="hidden" name="id" value={id} />
-            <p className="font-medium">Message</p>
+            <h2 className="text-base font-medium">Message</h2>
             <div><label className="field-label">Sendout name</label><input name="name" defaultValue={s.name ?? ""} className="field text-sm" /><p className="mt-1 text-[12px] text-stone">How it appears in Tracking. Internal only.</p></div>
             <div><label className="field-label">Subject (base EN)</label><input name="subject" defaultValue={s.subject ?? ""} className="field text-sm" /></div>
             <div><label className="field-label">Body (base EN, no greeting)</label><textarea name="body" defaultValue={s.body ?? ""} rows={12} className="field text-[13px] leading-relaxed" />
               <p className="mt-1 text-[12px] leading-relaxed text-stone">Variables: {"{week} {lines} {count} {pcs} {origins} {priceLine} {company}"}. Greeting and sign-off are added per recipient in their language and register.</p></div>
             <div className="border-t border-line pt-2">
-              <p className="label-mono pt-1 text-stone">Options</p>
+              <p className="pt-1 text-sm font-medium">Options</p>
               {tog("includePrice", "Include price", "Off: every row reads Make best offer", o.includePrice)}
               {tog("attachList", "Attach material list", "Excel per buyer, priced to their port", o.attachList)}
               {tog("pickedForYou", "Add “picked for you” line", "Mentions their purchase / RFQ history", o.pickedForYou)}
@@ -107,7 +112,7 @@ export default async function Compose({ params, searchParams }: { params: Promis
           </form>
         </Panel>
 
-        <div>
+        <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-stone">{msgs.length} emails · {langs.size} language{langs.size !== 1 ? "s" : ""} ({[...langs].join(", ")}) · {o.attachList ? "1 Excel attachment each" : "no attachment"}</p>
             <form action={test}><input type="hidden" name="id" value={id} /><button className="btn btn-line !h-9 text-sm text-ink" disabled={!msgs.length}>Send test to me</button></form>
@@ -144,7 +149,7 @@ export default async function Compose({ params, searchParams }: { params: Promis
           </div>
         </div>
       </div>
-      <div className="sticky bottom-0 mt-6 flex items-center justify-between gap-4 border-t border-line bg-bone/95 py-4 backdrop-blur">
+      <div className="sticky bottom-0 mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line bg-bone/95 py-4 backdrop-blur">
         <span className="text-sm text-stone">{msgs.length} contacts · {new Set(msgs.map((m) => m.buyer_id)).size} companies</span>
         <span className="flex gap-2"><Link href={`/console/sendouts/${id}/buyers`} className="btn btn-line text-ink">Back</Link>{msgs.length > 0 && <Link href={`/console/sendouts/${id}/send`} className="btn btn-ink">Review & send</Link>}</span>
       </div>

@@ -25,24 +25,24 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       {e.rfq_id && <StatusBadge status={e.rfq_state} />}
     </PageHead>
     <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-      <Panel className="p-5">
+      <Panel className="min-w-0 break-words p-5">
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-          <div><dt className="label-mono text-stone">Product</dt><dd>{e.product || "Not given"}</dd></div>
-          <div><dt className="label-mono text-stone">Quantity</dt><dd>{e.quantity || "Not specified"}</dd></div>
-          <div><dt className="label-mono text-stone">Email</dt><dd><a className="underline" href={`mailto:${e.email}`}>{e.email}</a></dd></div>
-          <div><dt className="label-mono text-stone">Phone</dt><dd>{e.phone || "Not given"}</dd></div>
-          <div><dt className="label-mono text-stone">Country</dt><dd>{e.country} <Pill tone={market.allowed ? "good" : "bad"} title={market.reason}>{market.allowed ? market.label : market.kind === "outside" ? "Outside target markets: not eligible" : "Unknown: not eligible"}</Pill></dd></div>
-          <div><dt className="label-mono text-stone">Reference</dt><dd className="font-mono text-[12px]">{e.id}</dd></div>
-          {e.subject && <div className="sm:col-span-2"><dt className="label-mono text-stone">Subject</dt><dd>{e.subject}</dd></div>}
-          <div className="sm:col-span-2"><dt className="label-mono text-stone">Message</dt><dd className="whitespace-pre-wrap">{e.message}</dd></div>
-          <div className="sm:col-span-2"><dt className="label-mono text-stone">Files</dt><dd>{files.length ? files.map((f) => isAdmin
+          <div><dt className="text-[12px] text-stone">Product</dt><dd>{e.product || "Not given"}</dd></div>
+          <div><dt className="text-[12px] text-stone">Quantity</dt><dd>{e.quantity || "Not specified"}</dd></div>
+          <div><dt className="text-[12px] text-stone">Email</dt><dd><a className="underline" href={`mailto:${e.email}`}>{e.email}</a></dd></div>
+          <div><dt className="text-[12px] text-stone">Phone</dt><dd>{e.phone || "Not given"}</dd></div>
+          <div><dt className="text-[12px] text-stone">Country</dt><dd>{e.country} <Pill tone={market.allowed ? "good" : "bad"} title={market.reason}>{market.allowed ? market.label : market.kind === "outside" ? "Outside target markets: not eligible" : "Unknown: not eligible"}</Pill></dd></div>
+          <div><dt className="text-[12px] text-stone">Reference</dt><dd className="font-mono text-[12px]">{e.id}</dd></div>
+          {e.subject && <div className="sm:col-span-2"><dt className="text-[12px] text-stone">Subject</dt><dd>{e.subject}</dd></div>}
+          <div className="sm:col-span-2"><dt className="text-[12px] text-stone">Message</dt><dd className="whitespace-pre-wrap">{e.message}</dd></div>
+          <div className="sm:col-span-2"><dt className="text-[12px] text-stone">Files</dt><dd>{files.length ? files.map((f) => isAdmin
             ? <Link key={f} className="mr-3 underline" href={`/api/console/files/${f.split("/").map(encodeURIComponent).join("/")}`}>{f.split("/").at(-1)}</Link>
             : <span key={f} className="mr-3 text-stone" title="Only admins can open enquiry files">{f.split("/").at(-1)} (admin only)</span>) : "No files attached"}</dd></div>
         </dl>
       </Panel>
       <div className="space-y-6">
         <Panel className="p-5">
-          <p className="label-mono mb-3 text-stone">Buyer</p>
+          <h2 className="mb-3 text-base font-medium">Buyer</h2>
           {buyer && buyerElig ? <div className="grid gap-2 text-sm">
             <Link href={`/console/buyers/${buyer.id}`} className="font-medium underline">{buyer.name}</Link>
             <span className="text-stone">{buyer.country || "Country not set"}</span>
@@ -51,7 +51,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
           </div> : <p className="text-sm text-stone">No buyer on file matches this company name or contact email. Add the buyer first if they should be linked to an RFQ.{isAdmin && <> <Link href="/console/buyers?add=1" className="underline">Add a buyer</Link></>}</p>}
         </Panel>
         <Panel className="p-5">
-          <p className="label-mono mb-3 text-stone">RFQ</p>
+          <h2 className="mb-3 text-base font-medium">RFQ</h2>
           <CreateRfq enquiryId={e.id} company={e.company} email={e.email} existingRfq={e.rfq_id} admin={isAdmin} />
         </Panel>
       </div>

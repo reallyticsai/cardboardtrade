@@ -1,6 +1,6 @@
 # Export Quotes — Price calculation
 
-> Last verified against code: 2026-12-02
+> Last verified against code: 2026-12-23
 
 ## Purpose
 `pricing.py` holds the maths that turns a shipment, a freight rate and a supplier price into costs and a selling price.
@@ -37,7 +37,7 @@ Nothing. These are pure calculations. `api.py` saves the results.
 ## Rules, guards and edge cases
 - All money uses exact decimals (80 digits of working precision), not floats.
 - Trade-term rules in `check_payer`: export clearance is the buyer's under EXW, otherwise the seller's. Import clearance and duties are the seller's only under DDP. Freight is the buyer's under EXW, FCA and FOB, otherwise the seller's. Insurance is the seller's under CIF and CIP. Other categories are not checked.
-- Margin must be 7 to 12 percent (D-009), with 2 decimals. The check is in `api.py` against `core/profit_policy.py`. The method must be gross margin (a `markup` draft gets a 422). The selling price is cost / (1 - margin), and cost includes every door-to-door cost (D-009, D-010).
+- Allowed margin: 12-35 percent for small orders (total seller cost below PKR 100,000), 7-12 percent for larger ones, and at least PKR 5,000 profit on every order (D-041). The check is in `api.py` against `core/profit_policy.py`, after the cost is known. USD amounts are converted to PKR with the draft's exchange rate, and a USD draft without one is refused. The method must be gross margin (a `markup` draft gets a 422). The selling price is cost / (1 - margin), and cost includes every door-to-door cost (D-009, D-010).
 - This is separate from `agents/operations/pricing.py`. The two do not share code.
 
 ## Tests
@@ -48,3 +48,4 @@ Nothing. These are pure calculations. `api.py` saves the results.
 
 - 2026-12-01: `SalesDraft.method` is now optional (empty means the owner method, else gross margin). `margin` is any value above 0 and below 100 in the model; the 7-12 band (or the owner band) is checked in `api.py`. Math is unchanged.
 - 2026-12-02: Owner decisions D-009 and D-010. The band is fixed at 7-12 percent. Gross margin is the only method. Math is unchanged.
+- 2026-12-22: Owner decision D-041. The margin range depends on the order size, and there is a minimum profit. Math is unchanged.

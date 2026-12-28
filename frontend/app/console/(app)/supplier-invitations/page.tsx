@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/trade/auth";
 import { portal } from "@/lib/trade/supplier-portal";
 import { attempt, cleanMessage, finish, portalGet, toInt } from "@/lib/trade/supplier-workspace";
 
-export const metadata = { title: "Supplier Invitations" };
+export const metadata = { title: "Invitations" };
 
 type Row = { id: string; vendor_id: number; supplier: string; email: string; state: string; channel: string; created_at: string; expires_at: string };
 type List = { items: Row[]; more: boolean; page_size: number; counts: Record<string, number>; states: string[]; total: number; mode: string };
@@ -38,7 +38,7 @@ export default async function SupplierInvitations({ searchParams }: { searchPara
   const query = new URLSearchParams({ q, page: String(page) });
   if (state) query.set("state", state);
   const [list, eligible] = await Promise.all([portalGet<List>(`/admin/invitations?${query}`), portalGet<Eligible>("/admin/invitations/eligible")]);
-  const head = <PageHead title="Supplier Invitations" sub="Send a secure, expiring activation link to an approved supplier and follow what happens to it.">
+  const head = <PageHead title="Invitations" sub="Send a secure, expiring activation link to an approved supplier and follow what happens to it.">
     <Link href="/console/admin/email-operations" className="btn btn-line !h-10 text-ink">Email Operations</Link>
   </PageHead>;
   if (!list.ok) return <>{head}<ErrorState what="Supplier invitations" failure={list} retryHref="/console/supplier-invitations" /></>;
@@ -64,7 +64,7 @@ export default async function SupplierInvitations({ searchParams }: { searchPara
     <Section title="Ready to invite" note="Suppliers with an approved application, or an active supplier record with an email, that have not activated a portal account." className="mb-4">
       {!eligible.ok ? <p className="text-sm text-[#a12d16]">Could not load eligible suppliers: {eligible.detail}</p> : ready.length === 0 ? (
         <EmptyState title="No supplier is ready to invite">
-          A supplier becomes eligible in one of two ways. Approve their application in <Link className="underline" href="/console/supplier-enquiries">Supplier Enquiries</Link>, or set an existing supplier to active in the <Link className="underline" href="/console/vendors">Supplier Directory</Link> with a valid email address.
+          A supplier becomes eligible in one of two ways. Approve their application in <Link className="underline" href="/console/supplier-enquiries">Enquiries</Link>, or set an existing supplier to active in <Link className="underline" href="/console/vendors">the supplier directory</Link> with a valid email address.
         </EmptyState>
       ) : (
         <ul className="grid gap-2">{ready.map((r) => (

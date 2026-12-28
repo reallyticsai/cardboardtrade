@@ -4,10 +4,11 @@ import SupplierPublicEvidence from "./SupplierPublicEvidence";
 import { apiJson, postInit } from "@/lib/trade/client-api";
 import Link from "next/link";
 import { LINES } from "@/lib/trade/catalog";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { Mail, RefreshCw, Search, X, Paperclip } from "lucide-react";
 import { PageHead, Panel, Pill, Stat, Td, Th, fmtDate } from "./ui";
 import AgentConnectionBadge from "./AgentConnectionBadge";
+import { TabBar, useUrlTab } from "./Tabs";
 
 type Values = Record<string,string | number | null>;
 type Settings = Record<string,string | number | boolean | Record<string,number>>;
@@ -35,7 +36,7 @@ const labels:Record<string,string>={monitored_suppliers:"Monitored suppliers",ac
 const settingLabels:Record<string,string>={paused:"Pause processing",monitor_interval_seconds:"Monitoring cycle · seconds",fresh_days:"Freshness window · days",warning_days:"Warning window · days",expire_days:"Expiry window · days",contact_days:"Minimum days between new enquiries",response_days:"Response window · business days",first_followup_days:"First follow-up · business days",second_followup_days:"Second follow-up · business days",max_followups:"Maximum follow-ups",skip_weekends:"Skip weekends",daily_limit:"Daily dispatch limit",automatic_drafts:"Prepare monitoring drafts automatically",ai_enabled:"Allow configured Gemini extraction",quantity_change_pct:"Significant quantity change · %",price_change_pct:"Significant price change · %",attachment_mb:"Attachment limit · MB",retention_days:"Attachment retention · days"};
 
 export default function SupplierStockMonitor(){
- const [tab,setTab]=useState("Overview"),[summary,setSummary]=useState<Summary>(),[options,setOptions]=useState<Options>();
+ const [tab,setTab]=useUrlTab(tabs,"Overview"),[summary,setSummary]=useState<Summary>(),[options,setOptions]=useState<Options>();
  const [suppliers,setSuppliers]=useState<Supplier[]>([]),[watches,setWatches]=useState<Watch[]>([]),[requests,setRequests]=useState<StockRequest[]>([]),[messages,setMessages]=useState<Message[]>([]),[proposals,setProposals]=useState<Proposal[]>([]),[followMessages,setFollowMessages]=useState<Message[]>([]),[schedules,setSchedules]=useState<StockRequest[]>([]),[jobs,setJobs]=useState<Job[]>([]),[audits,setAudits]=useState<Audit[]>([]);
  const [page,setPage]=useState(1),[total,setTotal]=useState(0),[q,setQ]=useState(""),[filter,setFilter]=useState(""),[applied,setApplied]=useState({q:"",status:""});
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -76,7 +77,7 @@ export default function SupplierStockMonitor(){
   }catch(e){setError(e instanceof Error?e.message:"Monitoring cycle failed");}
   finally{setBusy(false);}
  }
- function switchTab(t:string){if(t!==tab){panelHeight.current=panelRef.current?.getBoundingClientRect().height??0;settingsDirty.current=false;}setTab(t);setPage(1);setQ("");setFilter("");setApplied({q:"",status:""});setError("");}
+ function switchTab(t:string){if(t!==tab){panelHeight.current=panelRef.current?.getBoundingClientRect().height??0;settingsDirty.current=false;}startTransition(()=>{setTab(t);setPage(1);setQ("");setFilter("");setApplied({q:"",status:""});setError("");});}
  async function openMessage(id:number){await act(async()=>{const m=await api<Message>(`/messages/${id}`);setThread(m);setDraftSubject(m.subject);setDraftBody(m.body);messageDialog.current?.showModal();},"");}
  function openProposal(p:Proposal){setProposal(p);setChosenFields([]);setCorrection({...p.proposed});setQuote("");setNote("");setMatch(String(p.watch_id??""));setFxAck(false);proposalDialog.current?.showModal();}
  async function messageAction(action:string){
@@ -95,13 +96,13 @@ export default function SupplierStockMonitor(){
  const search=(choices:string[]=[])=><form className="mb-4 flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();setPage(1);setApplied({q,status:filter});}}><input aria-label="Search stock monitor" className="field !w-60" placeholder="Search supplier, subject or product" value={q} onChange={e=>setQ(e.target.value)}/>{choices.length>0&&<select aria-label="Filter status" className="field !w-48" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All statuses</option>{choices.map(s=><option key={s}>{s}</option>)}</select>}<button className={button}><Search size={14}/>Search</button></form>;
  const messageTable=(records:Message[])=><Panel className="overflow-x-auto"><table className="w-full"><thead><tr><Th>Message / supplier</Th><Th>Channel</Th><Th>Status</Th><Th>Review</Th></tr></thead><tbody>{records.map(m=><tr key={m.id}><Td>{m.subject}<p className="text-xs text-stone">{m.sender} · {stamp(m.created_at)}</p></Td><Td>{m.request_id ? "Linked conversation" : "No linked conversation"}<p className="text-xs text-stone">{m.simulated?"Local / simulated":"Resend webhook verified"}</p></Td><Td><Pill tone={m.status==="Quarantined"?"warn":"muted"}>{m.status}</Pill><p className="text-xs text-stone">{m.extraction_status}</p><p className="text-xs text-stone">{m.contact_id ? "Matched contact" : "No matched contact"} · {m.attachments?.length ?? 0} attachments</p>{m.quarantine_reason&&<p className="mt-1 max-w-64 text-xs text-amber-800">{m.quarantine_reason}</p>}</Td><Td><button className={button} onClick={()=>void openMessage(m.id)}>Open message</button></Td></tr>)}</tbody></table>{!records.length&&<p className="p-8 text-sm text-stone">No messages match these filters.</p>}</Panel>;
  return <article className="min-w-0" data-testid="stock-monitor-dashboard">
- <PageHead title="Supplier Stock Monitor" sub="Supplier conversations, stock evidence and inventory decisions.">
+ <PageHead title="Stock monitoring" sub="The Supplier Stock Monitor agent tracks supplier conversations, stock evidence and inventory decisions.">
  <AgentConnectionBadge endpoint="/api/console/stock/summary" />
  <button disabled={busy||!summary} className="btn btn-line !h-10" onClick={()=>void runCycle()}><RefreshCw size={15}/>Run monitoring cycle</button></PageHead>
  {error&&<div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}<button className="ml-3 underline" onClick={()=>void act(refresh,"Connection refreshed")}>Retry</button></div>}
  {notice&&<p role="status" className="mb-4 rounded-lg bg-bone p-3 text-sm">{notice}</p>}
- <div role="tablist" aria-label="Stock monitor sections" className="mb-5 flex overflow-x-auto border-b border-line">{tabs.map(t=><button role="tab" aria-selected={tab===t} key={t} className={`shrink-0 border-b-2 px-4 py-3 text-sm ${tab===t?"border-accent font-semibold text-accent":"border-transparent text-stone"}`} onClick={()=>switchTab(t)}>{t}</button>)}</div>
- {!summary&&error?<Panel className="p-8"><p>Monitoring data could not be loaded. Retry the connection to view actual records.</p></Panel>:loading?<div style={{minHeight:panelHeight.current||undefined}}><Panel className="p-8"><p role="status">Loading monitoring records…</p></Panel></div>:<section ref={panelRef} role="tabpanel" aria-label={tab}>
+ <TabBar label="Stock monitor sections" tabs={tabs} active={tab} onChange={switchTab} panelId="stock-panel" />
+ {!summary&&error?<Panel className="p-8"><p>Monitoring data could not be loaded. Retry the connection to view actual records.</p></Panel>:loading?<div style={{minHeight:panelHeight.current||undefined}}><Panel className="p-8"><p role="status">Loading monitoring records…</p></Panel></div>:<section ref={panelRef} role="tabpanel" id="stock-panel" aria-label={tab}>
  {tab==="Overview"&&summary&&<>
  <SupplierPublicEvidence qualificationLink />
  <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">{Object.entries(labels).map(([key,label])=><Stat key={key} label={label} value={summary.counts[key]}/>)}</div>

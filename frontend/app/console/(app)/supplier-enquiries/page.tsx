@@ -5,7 +5,7 @@ import { ApplicationStatus } from "@/components/console/supplier-ui";
 import { requireUser } from "@/lib/trade/auth";
 import { applicationsGet, toInt } from "@/lib/trade/supplier-workspace";
 
-export const metadata = { title: "Supplier Enquiries" };
+export const metadata = { title: "Enquiries" };
 
 type Row = { id: string; company: string; email: string; status: string; created_at: string; duplicate_of: string | null; assigned_to: number | null; assigned_name: string | null; city: string | null; categories: string | null; vendor_id: number | null };
 type Data = { items: Row[]; more: boolean; total: number; page_size: number; counts: Record<string, number>; overall: number; duplicates: number; unassigned: number; statuses: string[] };
@@ -22,9 +22,7 @@ export default async function SupplierEnquiries({ searchParams }: { searchParams
   if (assigned) query.set("assigned", assigned);
   const result = await applicationsGet<Data>(`/applications?${query}`);
   const keep = { q, status, assigned };
-  const head = <PageHead title="Supplier Enquiries" sub="Review earlier supplier applications. Open Manage supplier access to onboard a supplier.">
-    <Link href="/console/verification/suppliers" className="btn btn-line !h-10 text-ink">Manage supplier access</Link>
-  </PageHead>;
+  const head = <PageHead title="Enquiries" sub="Review earlier supplier applications. Use the Supplier access tab to onboard a supplier." />;
   if (!result.ok) return <>{head}<ErrorState what="Supplier enquiries" failure={result} retryHref="/console/supplier-enquiries" /></>;
   const d = result.data;
   const c = d.counts;

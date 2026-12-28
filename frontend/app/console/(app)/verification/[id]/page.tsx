@@ -60,7 +60,7 @@ export default async function VerificationItem({ params, searchParams }: { param
   const f = await searchParams;
   const result = await portalGet<Detail>(`/admin/records/${id}`);
   if (!result.ok && result.status === 404) notFound();
-  const crumbs = <Breadcrumbs items={[{ label: "Verification Center", href: "/console/verification" }, { label: `Item ${id}` }]} />;
+  const crumbs = <Breadcrumbs items={[{ label: "Verification", href: "/console/verification" }, { label: `Item ${id}` }]} />;
   if (!result.ok) return <>{crumbs}<ErrorState what="This item" failure={result} retryHref={here(id)} /></>;
   const d = result.data;
   const r = d.record;

@@ -15,7 +15,7 @@ function Card({ k }: { k: Kpi }) {
   const body = (
     <>
       <div className="flex items-start justify-between gap-2">
-        <p className="label-mono text-stone">{k.label}</p>
+        <p className="text-[13px] text-stone">{k.label}</p>
         {k.demo && <Pill tone="muted">{k.key === "test-records" ? "Test" : "Demo"}</Pill>}
       </div>
       <p data-metric={k.key} data-value={unread ? "unreadable" : String(k.value)} className={`mt-1 text-[1.75rem] leading-none tabular-nums ${unread ? "text-stone" : ""}`}>{shown(k.value)}</p>
@@ -43,7 +43,7 @@ export default function KpiGrid({ kpis }: { kpis: Kpi[] }) {
     <div className="grid gap-6">
       {groups.map((g) => (
         <section key={g} aria-label={g}>
-          <h2 className="label-mono mb-2 text-stone">{g}</h2>
+          <h2 className="mb-2 text-base font-medium">{g}</h2>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {kpis.filter((k) => k.group === g).map((k) => <Card key={k.key} k={k} />)}
           </ul>

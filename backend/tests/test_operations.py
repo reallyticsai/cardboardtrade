@@ -45,6 +45,11 @@ def quote(**overrides):
             'freight':{'amount':'100','evidence':'Controlled freight fixture'}, **overrides}
 
 
+def large_quote(**overrides):
+    """A large order (cost PKR 110,000, D-041), where the 7-12 % range and the Operations minimum apply. Margin 7.33 %."""
+    return quote(**{'selling_price':'1187', 'freight':{'amount':'105000','evidence':'Controlled freight fixture'}, **overrides})
+
+
 @fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv('TRADE_DATA_DIR', str(tmp_path))
@@ -571,7 +576,7 @@ def test_multi_allocation_quote_and_exact_email_binding(client, monkeypatch):
     assert client.post(review_path, json=approval).status_code == 200
     assert client.post(ROOT+'/pricing/policy', json=POLICY).status_code == 200
     candidates = {c['id']:c['offer']['catalog_id'] for c in job['candidates']}
-    lines = [quote(catalog_id=candidates[a['candidate_id']], quantity=a['quantity'], selling_price='56')
+    lines = [quote(catalog_id=candidates[a['candidate_id']], quantity=a['quantity'], selling_price='65')
              for a in shortlist['payload']['allocations']]
     assert len(lines) == 2
     payload = {'shortlist_id':shortlist['id'],'allocations':lines}
@@ -668,29 +673,45 @@ def test_registered_admin_policy_price_persistence_and_idempotency(client):
     seed_offer()
     assert client.post(ROOT+'/pricing/policy', json=POLICY).status_code == 200
     url = ROOT+'/pricing/evaluate'
-    response = client.post(url, json=quote())
+    response = client.post(url, json=large_quote())
     assert response.status_code == 200, response.text
     record = response.json()
     assert record['result']['decision'] == 'Needs Review'
     calculated = record['result']['calculation']
-    assert calculated['landed_cost'] == '5100'
-    assert Decimal(calculated['gross_margin_pct']) == Decimal(400)/5500*100  # 7.27 %: inside 7-12 but below the minimum of 9
-    assert Decimal(calculated['markup_pct']) == Decimal(400)/5100*100
-    assert client.post(url, json=quote()).json()['id'] == record['id']
+    assert calculated['landed_cost'] == '110000'
+    assert Decimal(calculated['gross_margin_pct']) == Decimal(8700)/118700*100  # 7.33 %: inside 7-12 but below the minimum of 9
+    assert Decimal(calculated['markup_pct']) == Decimal(8700)/110000*100
+    assert client.post(url, json=large_quote()).json()['id'] == record['id']
     review = ROOT+f"/pricing/evaluations/{record['id']}/review"
     assert client.post(review, json={'action':'Approve','reason':'Authorized fixture exception'}).status_code == 200
     api.migrate()
     assert client.get(ROOT+'/pricing/history?view=pending').json()['total'] == 0
     assert client.get(ROOT+'/pricing/history?view=margin').json()['items'][0]['review_action'] == 'Approve'
     assert client.get(ROOT+'/pricing/audit').json()['total'] == 3
-    # D-009: the owner band is 7-12 %. A minimum outside it is refused, and margins outside it are always blocked.
+    # D-009: the owner band is 7-12 % for large orders. A minimum outside it is refused, and margins outside it are always blocked.
     assert client.post(ROOT+'/pricing/policy', json={**POLICY, 'minimum_margin':'12.1'}).status_code == 422
-    above = client.post(url, json=quote(selling_price='59')).json()['result']  # 13.56 %
+    above = client.post(url, json=large_quote(selling_price='1300')).json()['result']  # 15.38 %
     assert above['decision'] == 'Block' and [f['code'] for f in above['findings']] == ['ABOVE_OWNER_MARGIN_BAND']
-    below = client.post(url, json=quote(selling_price='54')).json()['result']  # 5.56 %
+    below = client.post(url, json=large_quote(selling_price='1160')).json()['result']  # 5.17 %
     assert below['decision'] == 'Block' and [f['code'] for f in below['findings']] == ['BELOW_OWNER_MARGIN_BAND']
     minimum = record['result']['findings']
     assert [f['code'] for f in minimum] == ['BELOW_MINIMUM_MARGIN'] and minimum[0]['outcome'] == 'Needs Review'
+    # D-041: a small order needs 12-35 % and at least PKR 5,000 profit. The Operations minimum does not apply to it.
+    codes = lambda **values: [f['code'] for f in client.post(url, json=quote(**values)).json()['result']['findings']]
+    assert codes(selling_price='55') == ['BELOW_OWNER_MARGIN_BAND', 'BELOW_MINIMUM_PROFIT']
+    assert codes(selling_price='68') == ['BELOW_MINIMUM_PROFIT']  # 25 %, but only PKR 1,700
+    assert codes(selling_price='200', freight={'amount':'10000','evidence':'Controlled freight fixture'}) == []  # 25 %, PKR 5,000
+
+
+def test_usd_quote_uses_its_exchange_rate_for_the_pkr_rules():
+    at = datetime(2026,1,1,tzinfo=timezone.utc)
+    offer = {'verified':True,'quantity':'3000','unit':'pieces','moq':'100','price':'1','price_unit':'piece','currency':'USD'}
+    rules = pricing.PricingPolicy.model_validate(POLICY)
+    values = quote(quantity='100', selling_price='2.7', currency='USD')
+    check = lambda payload: [f['code'] for f in pricing.evaluate(pricing.Quote.model_validate(payload), offer, rules, at)['findings']]
+    assert check(values) == ['PKR_EXCHANGE_RATE_REQUIRED']
+    rate = {'source_currency':'PKR','rate':'0.004','source':'Admin configured fixture','observed_at':'2025-12-31T00:00:00Z'}
+    assert check({**values, 'exchange_rate':rate}) == []  # USD 200 = PKR 50,000, margin 25.9 %, profit PKR 17,500
 
 
 def test_policy_scan_version_and_quarantine_are_durable(client):
@@ -732,7 +753,7 @@ def test_pricing_override_rechecks_source_before_approval(client):
     client.cookies.set('cp_session', 'match-admin')
     seed_offer()
     assert client.post(ROOT+'/pricing/policy', json=POLICY).status_code == 200
-    recorded = client.post(ROOT+'/pricing/evaluate', json=quote()).json()
+    recorded = client.post(ROOT+'/pricing/evaluate', json=large_quote()).json()
     assert recorded['result']['decision'] == 'Needs Review'
     with connection() as conn:
         conn.execute("UPDATE stock_messages SET status='Quarantined' WHERE id=1")
@@ -753,7 +774,7 @@ def test_pricing_accepts_only_current_approved_shortlist_allocation(client):
     shortlist = client.post(matching+'/shortlists', json={
         'job_id':job['id'], 'candidate_ids':[job['candidates'][0]['id']], 'reason':'Verified fixture allocation',
     }).json()
-    payload = quote(shortlist_id=shortlist['id'], quantity='1000', selling_price='56')
+    payload = quote(shortlist_id=shortlist['id'], quantity='1000', selling_price='65')
     evaluate = ROOT+'/pricing/evaluate'
     assert client.post(evaluate, json=payload).status_code == 409
     assert client.post(matching+f"/shortlists/{shortlist['id']}/review", json={
@@ -779,7 +800,8 @@ def test_pricing_accepts_only_current_approved_shortlist_allocation(client):
     assert approved.json()['decision'] == 'Allow'
     api.migrate()
     assert client.post(authorization).json() == approved.json()
-    low_margin = client.post(evaluate, json={**payload, 'selling_price':'54'}).json()
+    low_margin = client.post(evaluate, json={**payload, 'selling_price':'118.7',
+                            'freight':{'amount':'60000','evidence':'Controlled freight fixture'}}).json()
     low_margin_path = ROOT+f"/pricing/evaluations/{low_margin['id']}"
     pending = client.post(low_margin_path+'/authorize')
     assert pending.status_code == 409

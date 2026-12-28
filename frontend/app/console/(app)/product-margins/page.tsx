@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/trade/auth";
 import { PageHead } from "@/components/console/ui";
 import ProductMargins from "@/components/console/ProductMargins";
+import MarketPrices from "@/components/console/MarketPrices";
 
 export const metadata = { title: "Product margins" };
 
@@ -9,5 +10,6 @@ export default async function ProductMarginsPage() {
   return <>
     <PageHead title="Product margins" sub="Set the minimum gross margin for each published catalog product." />
     <ProductMargins />
+    <MarketPrices />
   </>;
 }

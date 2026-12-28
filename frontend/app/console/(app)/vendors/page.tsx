@@ -5,11 +5,11 @@ import { requireUser } from "@/lib/trade/auth";
 import { saveLegacy } from "@/lib/trade/legacy-actions";
 import { LINES, ORIGIN_CITIES } from "@/lib/trade/catalog";
 import { PageHead, Panel, Pill, Td, Th, fmtInt, statusTone } from "@/components/console/ui";
-import { EmptyState, ErrorState, FilterBar, FilterField, Pagination, SummaryStrip, inputClass } from "@/components/console/workspace";
+import { EmptyState, ErrorState, FilterBar, FilterField, Notice, Pagination, SummaryStrip, inputClass } from "@/components/console/workspace";
 import { portalLabel, sourceLabel, VerifiedBadge } from "@/components/console/supplier-ui";
 import { portalGet, toInt } from "@/lib/trade/supplier-workspace";
 
-export const metadata = { title: "Supplier Directory" };
+export const metadata = { title: "Suppliers" };
 
 async function addVendor(fd: FormData) {
   "use server";
@@ -36,11 +36,13 @@ export default async function Vendors({ searchParams }: { searchParams: Promise<
   const verification = pick(f.verification, ["not_submitted", "pending", "verified", "rejected", "changes_requested"]);
   const sort = pick(f.sort, ["name", "recent", "status", "lots", "confirmed"]) || "name";
   const keep: Record<string, string> = { q, status, source, portal: portalState, verification, sort };
-  const flash = <>{f.saveError && <p role="alert">{f.saveError}</p>}{f.saved && <p role="status">Record added.</p>}</>;
+  const flash = <>{f.saveError && <Notice tone="bad">{f.saveError}</Notice>}{f.saved && <Notice tone="good">Record added.</Notice>}</>;
   const head = (sub: string) => (
-    <PageHead title="Supplier Directory" sub={sub}>
-      {user.role === "admin" && <Link href="?add=1" className="btn btn-ink !h-10">Add vendor</Link>}
+    <PageHead title="Suppliers" sub={sub}>
+      {user.role === "admin" && <Link href="?add=1" className="btn btn-ink !h-10">Add supplier</Link>}
       {user.role === "admin" && <Link href="/console/vendors/onboarding" className="btn btn-line !h-10">Open supplier onboarding</Link>}
+      {user.role === "admin" && <Link href="/console/admin/agents/supplier-discovery" className="btn btn-line !h-10">Find suppliers</Link>}
+      {user.role === "admin" && <Link href="/console/admin/agents/supplier-qualification" className="btn btn-line !h-10">Supplier checks</Link>}
     </PageHead>
   );
   const addForm = f.add && user.role === "admin" && (
@@ -66,7 +68,8 @@ export default async function Vendors({ searchParams }: { searchParams: Promise<
     if (status) rows = rows.filter((r) => r.status === status);
     return <>{flash}{head(`${rows.length} suppliers.`)}
       <Panel className="overflow-x-auto"><table className="w-full"><thead><tr><Th>Code</Th><Th>Supplier</Th><Th>City</Th><Th>Type</Th><Th>Status</Th><Th>AM</Th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.id}><Td className="font-mono text-[12px]">{r.code}</Td><Td><Link href={`/console/vendors/${r.id}`} className="font-medium hover:underline">{r.name}</Link></Td><Td>{r.city}</Td><Td>{r.business_type}</Td><Td><Pill tone={statusTone(r.status)}>{r.status}</Pill></Td><Td>{r.am ?? "—"}</Td></tr>)}</tbody></table></Panel></>;
+        <tbody>{rows.map((r) => <tr key={r.id}><Td className="font-mono text-[12px]">{r.code}</Td><Td><Link href={`/console/vendors/${r.id}`} className="font-medium hover:underline">{r.name}</Link></Td><Td>{r.city}</Td><Td>{r.business_type}</Td><Td><Pill tone={statusTone(r.status)}>{r.status}</Pill></Td><Td>{r.am ?? "—"}</Td></tr>)}</tbody></table>
+        {!rows.length && <EmptyState title={q || status ? "No supplier matches these filters" : "No suppliers yet"}>{q || status ? "Try fewer filters." : "Ask an admin to add a supplier."}</EmptyState>}</Panel></>;
   }
 
   const query = new URLSearchParams({ page: String(page) });

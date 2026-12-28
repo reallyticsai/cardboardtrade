@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/trade/auth";
 import { portal } from "@/lib/trade/supplier-portal";
 import { PageHead, Panel } from "@/components/console/ui";
+import { Breadcrumbs, Notice } from "@/components/console/workspace";
 
 async function openSupplier(discovery: string, form: FormData) {
   "use server";
@@ -27,10 +27,10 @@ export default async function OpenSupplier({ searchParams }: { searchParams: Pro
   const discovery = typeof query.discovery === "string" && /^\d{1,12}$/.test(query.discovery) ? query.discovery : "";
   const input = "rounded border border-line px-3 py-2";
   return <>
-    <Link href="/console/vendors" className="underline">Suppliers</Link>
+    <Breadcrumbs items={[{ label: "Suppliers", href: "/console/vendors" }, { label: "Open supplier onboarding" }]} />
     <PageHead title="Open supplier onboarding" sub={discovery ? `Discovery candidate #${discovery}` : "Add a supplier or open an existing vendor account."} />
     <Panel className="max-w-xl p-5">
-      {query.error && <p role="alert" className="mb-3 text-red-800">Could not open onboarding. Check the account email or select the matching supplier ID.</p>}
+      {query.error && <Notice tone="bad">Could not open onboarding. Check the account email or select the matching supplier ID.</Notice>}
       <form action={openSupplier.bind(null, discovery)} className="grid gap-3">
         <label className="grid gap-1">Existing supplier ID<input name="vendor" inputMode="numeric" pattern="[0-9]+" className={input} /></label>
         <label className="grid gap-1">Company name<input name="company" maxLength={160} className={input} /></label>

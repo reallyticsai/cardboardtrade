@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-const STEPS = ["Listings", "Matched Buyers", "Compose & Review", "Send"];
+const STEPS = ["Listings", "Matched buyers", "Compose & review", "Send"];
 const paths = (id?: number) => ["/console/sendouts/new", `/console/sendouts/${id}/buyers`, `/console/sendouts/${id}/compose`, `/console/sendouts/${id}/send`];
 
 export default function Steps({ active, id, locked = false }: { active: number; id?: number; locked?: boolean }) {

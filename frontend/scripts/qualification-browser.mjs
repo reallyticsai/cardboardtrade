@@ -27,7 +27,7 @@ await check('Admin opens live Agent #2 and evaluates Agent #1 supplier evidence'
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.waitForURL(/\/console$/);
   await page.goto(`${base}/console/admin/agents/supplier-qualification`);
-  await page.getByRole('heading', { name: 'Supplier Verification & Market Prices' }).waitFor();
+  await page.getByRole('heading', { name: 'Supplier Qualification' }).waitFor();
   await page.getByRole('button', { name: 'Evaluate Now' }).click();
   await page.getByRole('button', { name: 'QA Fixture Packaging', exact: true }).waitFor();
   await page.getByRole('button', { name: 'QA Fixture Packaging', exact: true }).click();

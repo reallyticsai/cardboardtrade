@@ -1,7 +1,7 @@
 # Operations
 
 > The shared "guard" agents: a pricing and margin guard, a policy and data guard, the safety checks other modules call before they write, and a set of protected routes for the old console screens.
-> Last verified against code: 2026-12-02
+> Last verified against code: 2026-12-23
 
 ## What it does
 Operations keeps two admin-set policies, one for pricing and one for compliance. It checks quotes against the pricing policy, scans stock and catalog data against the compliance policy, and records every result so an admin can review it. Other modules call its helper functions just before they save something important. If the compliance policy blocks that action, the save is stopped and the attempt is logged. A second router in the same module (`legacy.py`) handles edits to users, suppliers, buyers, pricing and freight from the older console screens, using the same guard.
@@ -79,7 +79,7 @@ To run this module's tests: `cd backend; .venv\Scripts\python -m pytest tests/te
 ## Known gaps
 
 Related open questions: OQ-014, OQ-023, in [docs/OPEN_QUESTIONS.md](../../../docs/OPEN_QUESTIONS.md).
-- The owner margin band (7-12 percent, D-009) is fixed in `core/profit_policy.py`. An Operations minimum outside it is flagged as Needs Review until an admin publishes a corrected pricing policy.
+- The owner margin rules are fixed in `core/profit_policy.py`: 12-35 percent for small orders (total seller cost below PKR 100,000), 7-12 percent for larger ones, and at least PKR 5,000 profit on every order (D-041). The Operations minimum applies to large orders and must be 7-12. An Operations minimum outside it is flagged as Needs Review until an admin publishes a corrected pricing policy.
 - Saving a compliance policy is not itself guarded. Only pricing policy saves go through `enforce_configuration`.
 - If no compliance policy exists, or it has no rule for an action, `enforce_action` lets the action through without recording anything.
 - The `ops-pricing` and `ops-compliance` entries in `backend/agents/mock_catalog.py` still hold demo numbers, but `/api/v1/agents` shows them as demo data.

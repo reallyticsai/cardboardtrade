@@ -63,6 +63,7 @@ So the normal test run cannot spend provider credits or send email. Many tests a
 | `test_perf_buyer_duplicates.py` | Faster duplicate check finds the same matches as the full scan (S4) | `agents/buyer_discovery/storage.py` |
 | `test_perf_qualification.py` | Price list paging and SQL-filtered price comparison match the old results (S7) | `agents/supplier_qualification` |
 | `test_operations.py` | Operations policies, quote checks, authorization, legacy guards, worker recovery under policy | `agents/operations` (plus callers) |
+| `test_freight_estimates.py` | Courier rates upload and the order check | `agents/export_quotes` |
 | `test_export_quotes.py` | Freight and sales maths, migration, review gates. Also holds some buyer discovery tests | `agents/export_quotes` (and `buyer_discovery`) |
 
 The "what it covers" column comes from the file names, the imports and the test names. I did not run the tests or read every one in full.

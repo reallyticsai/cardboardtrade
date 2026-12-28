@@ -1,3 +1,5 @@
+import { StatusBadge } from "./workspace";
+
 export type BuyerPriceEvidenceItem = {
   id: number; source_kind: string; product_description: string; specification: string; quantity: string;
   quantity_unit: string; price_minor: number; currency: string; delivery_basis: string; shipping_included: boolean;
@@ -15,16 +17,16 @@ function price(row: BuyerPriceEvidenceItem) {
   return `${row.currency} ${total.toFixed(2)}${perUnit}`;
 }
 
-export default function BuyerPriceEvidence({ items, documents, record, review }: {
-  items: BuyerPriceEvidenceItem[]; documents: Doc[];
+export default function BuyerPriceEvidence({ items, documents, record, review, loadFailed = false }: {
+  items: BuyerPriceEvidenceItem[]; documents: Doc[]; loadFailed?: boolean;
   record: (form: FormData) => void | Promise<void>;
   review: (id: number, form: FormData) => void | Promise<void>;
 }) {
-  return <section className="mb-5 rounded-xl border border-line bg-white p-4">
-    <h2 className="font-semibold">Buyer price evidence</h2>
+  return <section className="mb-5 rounded-[8px] border border-line bg-paper p-4">
+    <h2 className="text-lg font-medium">Buyer price evidence</h2>
     <p className="mt-1 text-sm text-stone">Record a buyer-provided quote or invoice, or a permitted public price reference. This is comparison context only; it never changes the quote price.</p>
-    {items.length ? <div className="mt-4 grid gap-3">{items.map((row) => <article key={row.id} className="rounded-lg border border-line/70 p-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2"><strong>{row.product_description}</strong><span className="rounded-full bg-bone px-2 py-1 text-xs">{row.status.replaceAll("_", " ")}</span></div>
+    {items.length ? <div className="mt-4 grid gap-3">{items.map((row) => <article key={row.id} className="rounded-[8px] border border-line/70 p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2"><strong>{row.product_description}</strong><StatusBadge status={row.status} /></div>
       <p className="mt-1">{price(row)} · {row.quantity} {row.quantity_unit} · {row.delivery_basis}{row.shipping_included ? " · shipping included" : " · shipping not included"}{row.tax_included ? " · tax included" : " · tax not included"}</p>
       {row.specification && <p className="mt-1 text-stone">{row.specification}</p>}
       <p className="mt-1 text-xs text-stone">{row.source_kind.replaceAll("_", " ")} · {row.source_label} · observed {row.observed_on} · recorded by {row.recorded_by_name}</p>
@@ -37,7 +39,8 @@ export default function BuyerPriceEvidence({ items, documents, record, review }:
         <button className="btn btn-line" name="action" value="approve">Approve evidence</button>
         <button className="btn btn-line" name="action" value="reject">Reject evidence</button>
       </form>}
-    </article>)}</div> : <p className="mt-3 text-sm text-stone">No price evidence recorded for this request.</p>}
+    </article>)}</div> : loadFailed ? <p role="alert" className="mt-3 text-sm text-[#a12d16]">Price evidence could not be loaded. Reload the page before recording anything.</p>
+      : <p className="mt-3 text-sm text-stone">No price evidence recorded for this request.</p>}
     <form action={record} className="mt-5 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
       <label className="grid gap-1 text-xs">Evidence source<select className="field" name="source_kind" defaultValue="buyer_quote"><option value="buyer_quote">Buyer-provided quote</option><option value="buyer_invoice">Buyer-provided invoice</option><option value="public_listing">Public price listing</option><option value="public_tender">Public tender</option></select></label>
       <label className="grid gap-1 text-xs">Buyer document (must be approved)<select className="field" name="document_id" defaultValue=""><option value="">Select approved buyer document</option>{documents.map((doc) => <option key={doc.id} value={doc.id}>{doc.name}</option>)}</select></label>

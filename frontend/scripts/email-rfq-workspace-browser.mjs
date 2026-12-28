@@ -40,7 +40,7 @@ try {
   assert.equal(Object.values(overview.health).some(value => typeof value === 'string' && /re_[A-Za-z0-9]{16,}/.test(value)), false);
 
   await page.goto(base + '/console/admin/email-operations');
-  await page.getByRole('heading', { name: 'Email & RFQ Operations' }).waitFor();
+  await page.getByRole('heading', { name: 'Email Operations' }).waitFor();
   await page.getByText('Operational status', { exact: true }).waitFor();
   await page.screenshot({ path: output + '/01-overview.png', fullPage: true });
 
@@ -114,7 +114,7 @@ try {
   }
 
   await page.goto(base + '/console/admin/email-operations');
-  await page.getByRole('heading', { name: 'Email & RFQ Operations' }).waitFor();
+  await page.getByRole('heading', { name: 'Email Operations' }).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.screenshot({ path: output + '/07-mobile.png', fullPage: true });

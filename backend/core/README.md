@@ -1,6 +1,6 @@
 # core: shared backend helpers
 
-> Last verified against code: 2026-12-09
+> Last verified against code: 2026-12-23
 
 ## What it is
 Small shared pieces that more than one agent needs, so they do not live inside one agent.
@@ -12,7 +12,7 @@ Small shared pieces that more than one agent needs, so they do not live inside o
 | `settings.py` | `secret(name)`: a name present in the process environment wins, even when blank. Otherwise it reads `backend/.env`. `CARDBOARD_DISABLE_PROVIDERS=1` blanks every `*API_KEY*` name. Use it for QA and offline runs (added 2026-12-01 after QA found that blank env vars fell back to the real keys). |
 | `auth.py` | `session_user(conn, cookie, fields)` finds the signed-in console user by comparing sha256(cookie) to `sessions.token`. `client_ip(request)` gives the visitor address for rate limits (uses `x-cardboard-client-ip` only when `CARDBOARD_TRUST_CLIENT_IP_HEADER=1`). Each API keeps its own role rule. |
 | `services.py` | Reads `CARDBOARD_SERVICES`, `CARDBOARD_WORKERS`, flags and CORS origins. |
-| `profit_policy.py` | Fixed owner pricing policy (D-009): gross margin, band 7-12%. `read(conn)` returns it and reports `settings_conflict` if the old `profit_*` rows in `settings` disagree (those rows are ignored). `effective_minimum(x)` lets an Operations minimum raise the floor inside 7-12, and returns a warning if it is outside. Used by export quotes and Operations. |
+| `profit_policy.py` | Fixed owner pricing policy (D-009, D-041): gross margin, 12-35% for orders costing less than PKR 100,000, 7-12% for larger ones, at least PKR 5,000 profit. `band_for(cost)`, `profit_shortfall(profit)` and `to_pkr()` apply it. `read(conn)` returns it and reports `settings_conflict` if the old `profit_*` rows in `settings` disagree (those rows are ignored). `effective_minimum(x)` lets an Operations minimum raise the floor inside 7-12, and returns a warning if it is outside. Used by export quotes and Operations. |
 | `migrate.py` | `run_migrations()` and the `python -m core.migrate` command. |
 | `initialize.py` | Stopped-host release initializer. Verifies a backup of any existing database, applies console/schema and explicit role/portal/export migrations, and checks final integrity. |
 | `console.sql` | Shared console base schema used by the release initializer, Next.js and backend QA fixtures. |

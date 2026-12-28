@@ -1,7 +1,7 @@
 # Components
 
 > Marketing site components, console components and shared UI.
-> Last verified against code: 2026-12-02
+> Last verified against code: 2026-12-27
 
 ## Marketing components (`components/`)
 These build the public page `app/page.tsx` in this order: `Header`, `Hero`, `ProductMarquee`, `ModernTouch`, `Comparison`, `BuyerSeller`, `Products`, `SmartMatching`, `ExportMap`, `Faq`, `ContactForm`, `Footer`.
@@ -35,15 +35,22 @@ The old, unused `BuyerDiscovery.tsx` and `BuyerRFQDashboard.tsx` were deleted on
 ## Shared console UI
 | File | What it does |
 |---|---|
-| `ui.tsx` | Shared bits: `PageHead`, `Panel`, `Pill`, `statusTone`, `Stat`, `Th`, `Td`, and format helpers `fmtInt`, `fmtDate`, `fmtDateTime` |
+| `ui.tsx` | Shared bits: `PageHead`, `Panel` (it is `relative`, so hidden labels stay inside a scrolling table), `Pill`, `statusTone`, `Stat`, `Th`, `Td`, and format helpers `fmtInt`, `fmtDate`, `fmtDateTime` |
 | `ui.tsx` also has | `LoadingSkeleton` (grey bars while a dashboard loads; added 2026-12-01) |
-| `Sidebar.tsx` | Left menu. The active item follows the path AND the query string (so "Pending Product Approvals" and "Verification Center" never both light up). On a phone it is a collapsible menu. |
+| `Sidebar.tsx` | Left menu: Dashboard and seven sections, from `lib/trade/navigation.ts`. On a phone it is a collapsible menu. |
 | `AgentStatusPanel.tsx` | Status block above every agent dashboard: backend connection, setup, worker, execution, waiting reviews, last failure, related records. Reads real data only. |
 | `AgentOverview.tsx` | AI Control Center cards. Shows the same facts per agent. "Not connected", "never run" and "failed" are different labels. |
+| `SectionNav.tsx` | The tabs at the top of each menu section. Reads `lib/trade/navigation.ts` |
+| `Tabs.tsx` | `TabBar` and `useUrlTab`: tabs inside a page, kept in the address as `?tab=` |
+| `charts.tsx` | `ChartCard`, `BarList`, `StackedColumns`. Drawn without a library. Charts can show their numbers as a table |
+| `DataTable.tsx` | Table with search, one filter and pages, for rows already loaded |
+| `CourierRates.tsx` | Courier rates page: upload, search and filter the newest file. Also compares countries at one weight |
 | `Steps.tsx` | Step bar for the four-step sendout flow |
 | `ListingPicker.tsx`, `BuyerPicker.tsx` | Selection tables used in the sendout steps |
 | `RetryButton.tsx` | A real "Retry" button for error boxes. It re-runs the page load with `router.refresh()`. Used by `ErrorState` in `workspace.tsx`. Added 2026-12-02 |
-| `ProfitPolicyForm.tsx` | The owner margin policy on the admin pricing page. Read-only since 2026-12-02 (D-009): it shows the 7-12% band and a small calculator, with no save |
+| `ProfitPolicyForm.tsx` | The owner margin policy on the admin pricing page. Read-only since 2026-12-02 (D-009): it shows the margin rules (D-041) and a small calculator, with no save |
+| `OrderCheck.tsx` | The Order check page under Freight & Cost: see if a parcel order makes money. Saves no quote. Can fill the form from the owner's research |
+| `MarketPrices.tsx` | Local shop prices by country, shown on the Product margins page. Read-only |
 
 Most dashboards are client components. They call `/api/console/<agent>/...` with `fetch`.
 

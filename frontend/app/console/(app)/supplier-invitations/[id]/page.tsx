@@ -21,7 +21,7 @@ export default async function InvitationDetail({ params }: { params: Promise<{ i
   if (!/^[a-f0-9]{32}$/.test(id)) notFound();
   const result = await portalGet<Detail>(`/admin/invitations/${id}`);
   if (!result.ok && result.status === 404) notFound();
-  const crumbs = <Breadcrumbs items={[{ label: "Supplier Invitations", href: "/console/supplier-invitations" }, { label: id.slice(0, 8) }]} />;
+  const crumbs = <Breadcrumbs items={[{ label: "Invitations", href: "/console/supplier-invitations" }, { label: id.slice(0, 8) }]} />;
   if (!result.ok) return <>{crumbs}<ErrorState what="This invitation" failure={result} retryHref={`/console/supplier-invitations/${id}`} /></>;
   const { invitation: i, events, others } = result.data;
   return <>

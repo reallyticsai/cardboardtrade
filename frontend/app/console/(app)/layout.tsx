@@ -1,5 +1,6 @@
 import { requireUser } from "@/lib/trade/auth";
 import Sidebar from "@/components/console/Sidebar";
+import SectionNav from "@/components/console/SectionNav";
 import { DATA_DIR } from "@/lib/trade/db";
 import path from "node:path";
 
@@ -17,7 +18,10 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           <strong>QA database copy — isolated test environment</strong>
           <p className="mt-1 text-stone">Automation and provider settings here do not describe the normal application. <a className="font-medium text-accent underline" href="http://localhost:3000/console/admin/agents/supplier-discovery">Open normal Supplier Discovery on localhost:3000</a>.</p>
         </aside>}
-        {children}
+        <div className="mx-auto max-w-[1560px]">
+          <SectionNav role={user.role} />
+          {children}
+        </div>
       </main>
     </div>
   );

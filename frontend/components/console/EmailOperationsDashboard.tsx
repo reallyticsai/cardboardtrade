@@ -4,6 +4,8 @@ import Link from "next/link";
 import { apiJson, postInit } from "@/lib/trade/client-api";
 import { useCallback, useEffect, useState } from "react";
 import EmailDrafts from "./EmailDrafts";
+import AgentConnectionBadge from "./AgentConnectionBadge";
+import { TabBar, useUrlTab } from "./Tabs";
 import { PageHead, Panel, Pill, Stat, Td, Th, fmtDateTime, LoadingSkeleton } from "./ui";
 
 const tabs = ["Overview", "Inbox", "Compose", "Drafts", "Outbox", "Sent", "Quarantine & Review", "RFQ Processing", "Settings & Health"] as const;
@@ -22,7 +24,7 @@ async function api<T>(path:string, body?:unknown):Promise<T> {
 }
 
 export default function EmailOperationsDashboard() {
-  const [tab,setTab] = useState<Tab>("Overview");
+  const [tab,setTab] = useUrlTab<Tab>(tabs,"Overview");
   const [overview,setOverview] = useState<Overview>();
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
@@ -30,8 +32,8 @@ export default function EmailOperationsDashboard() {
   const refresh = useCallback(async()=>{setLoading(true);try{setOverview(await api<Overview>("overview"));setError("")}catch(reason){setError(reason instanceof Error?reason.message:"Unable to load Email Operations")}finally{setLoading(false)}},[]);
   useEffect(()=>{void refresh()},[refresh]);
   return <article data-testid="email-operations-dashboard">
-    <PageHead title="Email & RFQ Operations" sub="Secure inbound review, controlled correspondence, delivery evidence and operator-triggered RFQ processing."><Link className="btn btn-line !h-10" href="/console/admin/agents/supplier-stock">Supplier Stock Monitor</Link><button className="btn btn-ink !h-10" disabled={loading} onClick={()=>void refresh()}>Refresh</button></PageHead>
-    <nav role="tablist" aria-label="Email Operations sections" className="mb-5 flex gap-2 overflow-x-auto border-b border-line pb-3">{tabs.map(name=><button role="tab" aria-selected={tab===name} key={name} className={tab===name?"btn btn-ink whitespace-nowrap":"btn btn-line whitespace-nowrap"} onClick={()=>{setTab(name);setError("");setNotice("")}}>{name}</button>)}</nav>
+    <PageHead title="Email Operations" sub="Review inbound mail, control what is sent and start RFQ processing."><AgentConnectionBadge endpoint="/api/console/stock/summary" /><Link className="btn btn-line !h-10" href="/console/supplier-invitations">Supplier invitation delivery history</Link><Link className="btn btn-line !h-10" href="/console/admin/agents/supplier-stock">Supplier Stock Monitor</Link><button className="btn btn-ink !h-10" disabled={loading} onClick={()=>void refresh()}>Refresh</button></PageHead>
+    <TabBar label="Email Operations sections" tabs={tabs} active={tab} onChange={name=>{setTab(name);setError("");setNotice("")}} />
     {error&&<div role="alert" className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}<button className="ml-3 underline" onClick={()=>void refresh()}>Retry</button></div>}
     {notice&&<p role="status" className="mb-4 rounded border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
     {loading&&!overview&&<LoadingSkeleton label="Loading mailbox records…"/>}

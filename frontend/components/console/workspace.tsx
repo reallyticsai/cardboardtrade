@@ -66,12 +66,12 @@ export function StatusBadge({ status, title }: { status: string | null | undefin
 /** A row of real counts from the backend. Pass only numbers the API returned; never invent them. */
 export function SummaryStrip({ items }: { items: { label: string; value: number | string | null | undefined; href?: string }[] }) {
   return (
-    <div className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
+    <div className="mb-5 flex flex-wrap gap-px overflow-hidden rounded-[8px] border border-line bg-line">
       {items.map((item) => {
-        const body = <><p className="text-xl tabular-nums">{item.value ?? "—"}</p><p className="label-mono mt-0.5 text-stone">{item.label}</p></>;
+        const body = <><p className="text-xl font-medium tabular-nums">{item.value ?? "—"}</p><p className="mt-0.5 text-[13px] text-stone">{item.label}</p></>;
         return item.href
-          ? <Link key={item.label} href={item.href} className="bg-paper px-4 py-3 hover:bg-bone">{body}</Link>
-          : <div key={item.label} className="bg-paper px-4 py-3">{body}</div>;
+          ? <Link key={item.label} href={item.href} className="min-w-36 flex-1 bg-paper px-4 py-3 hover:bg-bone">{body}</Link>
+          : <div key={item.label} className="min-w-36 flex-1 bg-paper px-4 py-3">{body}</div>;
       })}
     </div>
   );
@@ -119,4 +119,10 @@ export function Breadcrumbs({ items }: { items: { label: string; href?: string }
       {items.map((item, i) => <span key={item.label}>{i > 0 && <span className="mx-1.5">/</span>}{item.href ? <Link href={item.href} className="hover:text-ink">{item.label}</Link> : <span className="text-ink">{item.label}</span>}</span>)}
     </nav>
   );
+}
+
+/** One message above a page or form: saved, failed, or a note. */
+export function Notice({ tone = "info", children }: { tone?: "good" | "bad" | "warn" | "info"; children: React.ReactNode }) {
+  const look = { good: "border-[#bfdcc8] bg-[#e6f2ea] text-[#1f6b3a]", bad: "border-[#f1bfb3] bg-[#fbe6e1] text-[#a12d16]", warn: "border-[#f3cfb2] bg-[#fdf1e7] text-[#9a4a12]", info: "border-line bg-paper text-ink" }[tone];
+  return <div role={tone === "bad" ? "alert" : "status"} className={`mb-4 rounded-[8px] border px-4 py-3 text-sm ${look}`}>{children}</div>;
 }

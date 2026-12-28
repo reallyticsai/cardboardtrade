@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, type ReactNode } from "react";
+import { Notice } from "./workspace";
 
 export type InviteState = { url?: string; error?: string };
 
@@ -12,7 +13,7 @@ export default function InviteLink({ action, linkLabel, children }: {
   const [state, issue, pending] = useActionState(action, {});
   if (state.url) {
     return <div className="grid gap-2">
-      <p role="status" className="text-sm">Invitation ready. Share this one-time link privately with the account holder.</p>
+      <Notice tone="good">Invitation ready. Share this one-time link privately with the account holder.</Notice>
       <label className="grid gap-1 text-sm">{linkLabel}
         <input className="field" value={state.url} readOnly onFocus={(event) => event.currentTarget.select()} />
       </label>
@@ -21,6 +22,6 @@ export default function InviteLink({ action, linkLabel, children }: {
   return <form action={issue} className="grid justify-items-start gap-2">
     {children}
     <button className="btn btn-line !h-9 !px-3" disabled={pending}>Create invitation link</button>
-    {state.error && <p role="alert" className="text-sm text-accent-deep">{state.error}</p>}
+    {state.error && <Notice tone="bad">{state.error}</Notice>}
   </form>;
 }

@@ -27,7 +27,7 @@ await check('Anonymous and Sales access denied', async()=>{
 await check('Admin opens implemented card and four functional tabs',async()=>{
   await page.goto(base+'/console/login');await page.getByLabel('Email').fill('admin@qa.invalid');await page.getByLabel('Password').fill('qa-admin-pass');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.waitForURL(/\/console$/);
   await page.goto(base+'/console/admin/agents');await page.locator('[data-agent-id="supplier-catalog"]').getByText('Development ready',{exact:true}).waitFor();await page.locator('[data-agent-id="supplier-catalog"]').click();
-  await page.getByRole('heading',{name:'Supplier Catalog Intake',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Catalog review',exact:true}).waitFor();
   for(const tab of ['Overview','Catalog Imports','Product Review','Supplier Catalog']){await page.getByRole('tab',{name:tab,exact:true}).click();await page.getByRole('tabpanel',{name:tab,exact:true}).waitFor();}
 });
 await check('Upload unchanged Afeef workbook and parse actual 15 source rows',async()=>{

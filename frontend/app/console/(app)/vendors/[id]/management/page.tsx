@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/trade/auth";
 import type { SupplierChecklist } from "@/lib/trade/supplier-checklist";
 import { portal } from "@/lib/trade/supplier-portal";
 import { PageHead, Panel } from "@/components/console/ui";
+import { Breadcrumbs, Notice } from "@/components/console/workspace";
 
 async function mutate(id: string, form: FormData) {
   "use server";
@@ -80,17 +81,17 @@ export default async function VendorManagement({ params, searchParams }: { param
   if (!/^\d{1,12}$/.test(id)) notFound();
   const response = await portal(`/admin/vendors/${id}`, undefined, "admin").catch(() => null);
   if (response?.status === 404) notFound();
-  if (!response?.ok) return <p role="alert">Supplier management is unavailable. Check the backend and supplier portal schema.</p>;
+  if (!response?.ok) return <Notice tone="bad">Supplier management is unavailable. Check the backend and supplier portal schema.</Notice>;
   const { vendor, profile, records, onboarding, invitations, activity, qualification, catalog_products } = await response.json() as Workspace;
   const { saved, error, msg } = await searchParams;
   const action = mutate.bind(null, id);
   return <>
-    <Link href={`/console/vendors/${id}`} className="underline">Supplier overview</Link>
+    <Breadcrumbs items={[{ label: "Suppliers", href: "/console/vendors" }, { label: vendor.name, href: `/console/vendors/${id}` }, { label: "Supplier management" }]} />
     <PageHead title={vendor.name} sub="Supplier account, submissions and verification history" />
-    {saved && <p role="status" className="mb-4">Action saved.</p>}
-    {error && <p role="alert" className="mb-4 text-red-800">{msg ?? "The action could not be completed. Check the supplier record and try again."}</p>}
+    {saved && <Notice tone="good">Action saved.</Notice>}
+    {error && <Notice tone="bad">{msg ?? "The action could not be completed. Check the supplier record and try again."}</Notice>}
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Panel className="min-w-0 p-5"><h2 className="mb-3 font-semibold">Supplier account</h2>
+      <Panel className="min-w-0 p-5"><h2 className="mb-3 text-[15px] font-medium">Supplier account</h2>
         {profile ? <>
           <p className="break-all">{profile.email} · {profile.suspended ? "Suspended" : profile.email_verified_at ? "Registered" : "Awaiting registration"}</p>
           <form action={action} className="mt-3 grid gap-2">
@@ -104,7 +105,7 @@ export default async function VendorManagement({ params, searchParams }: { param
           <button className={button}>Open onboarding</button>
         </form>}
       </Panel>
-      <Panel className="min-w-0 p-5"><h2 className="mb-3 font-semibold">Invitation history</h2>
+      <Panel className="min-w-0 p-5"><h2 className="mb-3 text-[15px] font-medium">Invitation history</h2>
         {profile && !profile.suspended && !profile.email_verified_at && <form action={action} className="grid gap-2">
           <input type="hidden" name="action" value="invite" />
           <label className="grid gap-1">For live delivery, enter SEND LIVE<input className={input} name="authorization" maxLength={20} /></label>
@@ -122,7 +123,7 @@ export default async function VendorManagement({ params, searchParams }: { param
       </Panel>
     </div>
     {onboarding && <Panel className="mt-4 p-5">
-      <h2 className="font-semibold">Onboarding checklist</h2>
+      <h2 className="text-[15px] font-medium">Onboarding checklist</h2>
       <p className="mt-1 text-sm text-stone">{onboarding.required ? onboarding.status : "This account uses the earlier review process until the supplier submits the new checklist."}</p>
       {onboarding.required && !onboarding.submitted && <p className="mt-2 text-sm">The supplier needs to submit the current checklist before company approval.</p>}
       <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2">{onboarding.documents.map((document) => <li key={document.id} className="min-w-0 rounded border border-line p-3">
@@ -133,7 +134,7 @@ export default async function VendorManagement({ params, searchParams }: { param
       {onboarding.submitted && onboarding.documents_approved && !onboarding.approved && <p className="mt-3 text-sm">All required documents are approved. Review the company profile below to complete onboarding.</p>}
     </Panel>}
     {onboarding?.approved && profile && <Panel className="mt-4 p-5">
-      <h2 className="font-semibold">Onboarding meeting</h2>
+      <h2 className="text-[15px] font-medium">Onboarding meeting</h2>
       <div className="my-2 flex flex-wrap gap-3 text-sm">
         <a className="break-all underline" href={`mailto:${profile.email}`}>Email {profile.email}</a>
         {vendor.phone && <a className="underline" href={`tel:${vendor.phone.replace(/[^+\d]/g, "")}`}>Call {vendor.phone}</a>}
@@ -147,7 +148,7 @@ export default async function VendorManagement({ params, searchParams }: { param
       </form>
     </Panel>}
     <Panel className="mt-4 p-5">
-      <h2 className="mb-3 font-semibold">Supplier Qualification</h2>
+      <h2 className="mb-3 text-[15px] font-medium">Supplier qualification</h2>
       {qualification ? <>
         <p>{qualification.status} · {qualification.review_status}</p>
         {qualification.report && <details className="mt-2"><summary>View agent report</summary>
@@ -157,7 +158,7 @@ export default async function VendorManagement({ params, searchParams }: { param
       <Link href="/console/admin/agents/supplier-qualification" className="mt-2 inline-block underline">Open Supplier Qualification</Link>
     </Panel>
     {profile && <Panel className="mt-4 p-5">
-      <h2 className="mb-3 font-semibold">Send a portal message</h2>
+      <h2 className="mb-3 text-[15px] font-medium">Send a portal message</h2>
       <form action={action} className="grid gap-2">
         <input type="hidden" name="action" value="message" />
         <label className="grid gap-1">Subject<input name="title" required maxLength={160} className={input} /></label>
@@ -165,7 +166,7 @@ export default async function VendorManagement({ params, searchParams }: { param
         <button className={button}>Send to Supplier Portal</button>
       </form>
     </Panel>}
-    <h2 className="mb-3 mt-6 font-semibold">Supplier submissions</h2>
+    <h2 className="mb-3 mt-6 text-[15px] font-medium">Supplier submissions</h2>
     {!records.length && <p>No supplier submissions.</p>}
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">{records.map((row) => <Panel key={row.id} className="min-w-0 p-5">
       <h3 id={`submission-${row.id}`} className="scroll-mt-24 font-semibold">{row.payload.title}</h3>
@@ -192,7 +193,7 @@ export default async function VendorManagement({ params, searchParams }: { param
         <button className={button}>Save decision</button>
       </form>}
     </Panel>)}</div>
-    <Panel className="mt-6 p-5"><h2 className="mb-3 font-semibold">Activity history</h2>
+    <Panel className="mt-6 p-5"><h2 className="mb-3 text-[15px] font-medium">Activity history</h2>
       {!activity.length && <p>No activity recorded.</p>}
       <ul className="grid gap-2 text-sm">{activity.map((item, i) => <li key={i}>{item.created_at} · {item.action} · {item.actor_id ? `Admin #${item.actor_id}` : "Supplier"} <span className="text-stone">{item.detail}</span></li>)}</ul>
     </Panel>

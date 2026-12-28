@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { Pill } from "./ui";
-import { StatusBadge } from "./workspace";
+import { Notice, StatusBadge } from "./workspace";
 
 /** Success or error message after a form action. Both come from the URL, so they survive a refresh. */
 export function Flash({ ok, err }: { ok?: string; err?: string }) {
   if (!ok && !err) return null;
   return err
-    ? <div role="alert" className="mb-4 rounded-[8px] border border-[#f1bfb3] bg-[#fbe6e1] px-4 py-3 text-sm text-[#a12d16]"><b>Not saved.</b> {err}</div>
-    : <div role="status" className="mb-4 rounded-[8px] border border-[#bfdcc8] bg-[#e6f2ea] px-4 py-3 text-sm text-[#1f6b3a]">{ok}</div>;
+    ? <Notice tone="bad"><b>Not saved.</b> {err}</Notice>
+    : <Notice tone="good">{ok}</Notice>;
 }
 
 /** One label and value line for detail pages. */

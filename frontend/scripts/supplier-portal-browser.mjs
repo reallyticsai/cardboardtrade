@@ -129,7 +129,7 @@ try {
   assert.equal((await staff.request.get(web + "/api/console/inventory/export")).status(), 200);
   assert.equal((await finance.request.get(web + "/api/console/inventory/export")).status(), 200);
   await manager.goto(web + "/console/verification");
-  await manager.getByRole("heading", { name: "Verification Center" }).waitFor();
+  await manager.getByRole("heading", { name: "Verification" }).waitFor();
   await sales.goto(web + "/console/verification");
   await sales.waitForURL(/denied=1/);
   await finance.goto(web + "/console/admin/users");

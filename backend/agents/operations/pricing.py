@@ -6,6 +6,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from agents.buyer_matching.normalization import quantity
+from core.profit_policy import band_for, effective_minimum, is_small, profit_shortfall, to_pkr
 
 
 class StrictModel(BaseModel):
@@ -18,22 +19,32 @@ class PricingPolicy(StrictModel):
     reason: str = Field(min_length=8, max_length=500)
 
 
-def band_findings(margin, policy):
-    """Owner band (D-009): gross margin must be 7-12% after door-to-door costs. Outside the band always blocks. Inside
-    it, the Operations minimum can still raise the floor, with its configured outcome."""
-    from core.profit_policy import DEFAULT_BAND, effective_minimum
-    low, high = DEFAULT_BAND
+def usd_to_pkr(quote):
+    """PKR per USD taken from the quote's own exchange rate, in either direction. None when it has no such rate."""
+    fx = quote.exchange_rate
+    pair = (fx.source_currency, quote.currency) if fx else None
+    return fx.rate if pair == ('USD', 'PKR') else 1 / fx.rate if pair == ('PKR', 'USD') else None
+
+
+def band_findings(margin, policy, cost_pkr, profit_pkr):
+    """Owner rules (D-009, D-041): the allowed gross margin depends on the order size, and every order must make a
+    minimum profit. Breaking either always blocks. The Operations minimum can still raise the floor for large orders,
+    with its configured outcome."""
+    if cost_pkr is None:
+        return [('PKR_EXCHANGE_RATE_REQUIRED', 'Block')]
+    findings = [('BELOW_MINIMUM_PROFIT', 'Block')] if profit_shortfall(profit_pkr) else []
+    low, high = band_for(cost_pkr)
     if margin < low:
-        return [('BELOW_OWNER_MARGIN_BAND', 'Block')]
+        return [('BELOW_OWNER_MARGIN_BAND', 'Block'), *findings]
     if margin > high:
-        return [('ABOVE_OWNER_MARGIN_BAND', 'Block')]
+        return [('ABOVE_OWNER_MARGIN_BAND', 'Block'), *findings]
     if policy:
         minimum, warning = effective_minimum(policy.minimum_margin)
         if warning:
-            return [('PRICING_POLICY_OUTSIDE_OWNER_BAND', 'Needs Review')]
-        if margin < minimum:
-            return [('BELOW_MINIMUM_MARGIN', policy.low_margin)]
-    return []
+            return [('PRICING_POLICY_OUTSIDE_OWNER_BAND', 'Needs Review'), *findings]
+        if margin < minimum and not is_small(cost_pkr):
+            return [('BELOW_MINIMUM_MARGIN', policy.low_margin), *findings]
+    return findings
 
 
 class Charge(StrictModel):
@@ -120,7 +131,9 @@ def evaluate(quote, offer, policy, at, *, apply_margin=True):
                     'markup_pct': str(profit / landed * 100) if landed else None,
                 }
                 if apply_margin:
-                    findings.extend(band_findings(margin, policy))
+                    rate = usd_to_pkr(quote)
+                    findings.extend(band_findings(margin, policy, to_pkr(landed, quote.currency, rate),
+                                                  to_pkr(profit, quote.currency, rate)))
         except (ValueError, ArithmeticError):
             findings.append(('INVALID_STOCK_QUANTITY_OR_PRICE_BASIS', 'Block'))
 
@@ -132,7 +145,7 @@ def evaluate(quote, offer, policy, at, *, apply_margin=True):
     }
 
 
-def consolidate(lines, policy):
+def consolidate(lines, policy, currency, rate=None):
     findings = [
         {**finding, 'catalog_id': catalog_id}
         for catalog_id, result in lines for finding in result['findings']
@@ -146,7 +159,8 @@ def consolidate(lines, policy):
         calculation = {**{key: str(value) for key, value in totals.items()},
                        'gross_profit': str(profit), 'gross_margin_pct': str(margin),
                        'markup_pct': str(profit / totals['landed_cost'] * 100) if totals['landed_cost'] else None}
-        findings.extend({'code': code, 'outcome': outcome} for code, outcome in band_findings(margin, policy))
+        findings.extend({'code': code, 'outcome': outcome} for code, outcome in band_findings(
+            margin, policy, to_pkr(totals['landed_cost'], currency, rate), to_pkr(profit, currency, rate)))
     priority = {'Allow': 0, 'Warning': 1, 'Needs Review': 2, 'Block': 3}
     return {'decision': max((f['outcome'] for f in findings), default='Allow', key=priority.get),
             'findings': findings, 'calculation': calculation,

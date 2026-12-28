@@ -3,14 +3,14 @@
 You own this codebase. Keep it navigable, tested and documented. Start with [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md), the shared, curated knowledge base for all coding assistants. This file holds Claude-specific navigation and working rules. Details live in each module's `README.md` and its `context/` folder. Chat histories are not automatically shared across tools; only verified facts and accepted decisions belong in the shared context.
 
 ## What this is
-- A B2B export trading platform for cardboard and paper packaging, run from Lahore. Suppliers are verified Pakistani companies. Buyers are bulk purchasers in Gulf (GCC) countries, the USA and the EU (D-008). Pricing is a 7–12% gross margin after all door-to-door costs (D-009, D-010). PostgreSQL is the target database once the product is complete locally (D-011). See `PROJECT_CONTEXT.md` for current eligibility and implementation status.
+- A B2B export trading platform for cardboard and paper packaging, run from Lahore. Suppliers are verified Pakistani companies. Buyers are bulk purchasers in Gulf (GCC) countries, the USA and the EU (D-008). Gross margin after all door-to-door costs is 12–35% for orders costing less than PKR 100,000 and 7–12% for larger ones, with at least PKR 5,000 profit per order (D-010, D-041). PostgreSQL is the target database once the product is complete locally (D-011). See `PROJECT_CONTEXT.md` for current eligibility and implementation status.
 - There are two apps: `frontend/` (Next.js website plus internal console) and `backend/` (FastAPI running 10 AI agents).
 - Both apps share **one SQLite file**: `frontend/data/trade.db` (`TRADE_DATA_DIR` can move it).
 
 ## Tech stack
 | Layer | Tech |
 |---|---|
-| Backend | Python 3.9 (`backend/.venv`), FastAPI and uvicorn, raw `sqlite3` (no ORM), LangGraph, `google-genai` (Gemini), httpx, crawlee/BeautifulSoup, rapidfuzz, openpyxl, pypdf, pytest |
+| Backend | Python 3.12 (`backend/.venv312`; the app no longer loads on the old 3.9 `backend/.venv`), FastAPI and uvicorn, raw `sqlite3` (no ORM), LangGraph, `google-genai` (Gemini), httpx, crawlee/BeautifulSoup, rapidfuzz, openpyxl, pypdf, pytest |
 | Frontend | Next.js ^16.4 (Turbopack), React 19, TypeScript 5, Tailwind v4, better-sqlite3, exceljs, nodemailer, motion, lucide-react, Playwright (QA scripts) |
 | External | Gemini, SerpApi/DuckDuckGo, optional SearXNG, Resend email; activation varies by workflow and configuration |
 | OS / shell | Windows, PowerShell |
@@ -30,6 +30,7 @@ You own this codebase. Keep it navigable, tested and documented. Start with [PRO
 | Backend tests | `backend/tests/` | [backend/tests/README.md](backend/tests/README.md) |
 | Buyer shared layer | `backend/buyer_foundation/` | [README](backend/buyer_foundation/README.md) |
 | Frontend overview | `frontend/` | [frontend/README.md](frontend/README.md) |
+| Console menu (sections, tabs, who sees what) | `frontend/lib/trade/navigation.ts` | add new pages here |
 | Console pages and API proxies | `frontend/app/console/`, `frontend/app/api/console/` | [frontend/app/console/README.md](frontend/app/console/README.md) |
 | Components (marketing and console) | `frontend/components/` | [frontend/components/README.md](frontend/components/README.md) |
 | Console server logic (auth, db, sendouts, pricing) | `frontend/lib/trade/` | [frontend/lib/trade/README.md](frontend/lib/trade/README.md) |
@@ -53,20 +54,20 @@ You own this codebase. Keep it navigable, tested and documented. Start with [PRO
 ## Commands (PowerShell, from the repo root)
 ```powershell
 # Setup
-python -m venv backend\.venv
-backend\.venv\Scripts\python -m pip install -r backend\requirements-dev.txt
+py -3.12 -m venv backend\.venv312
+backend\.venv312\Scripts\python -m pip install -r backend\requirements-dev.txt
 cd frontend; npm ci
 
 # Run
-backend\.venv\Scripts\python backend\run.py      # API, 127.0.0.1:8000 (loads backend/.env)
+backend\.venv312\Scripts\python backend\run.py      # API, 127.0.0.1:8000 (loads backend/.env)
 cd frontend; npm run dev                          # http://localhost:3000
 .\start-local.ps1                                 # both, with safety checks (needs an existing trade.db)
 .\scripts\stop-local-backend.ps1                  # stop the backend on :8000 (-Frontend for :3000)
 
 # Backend tests (run from backend/)
-cd backend; .venv\Scripts\python -m pytest tests -q                       # all (~655 tests, ~8 min)
-cd backend; .venv\Scripts\python -m pytest tests/test_buyer_rfq_intake.py -q   # one file
-cd backend; .venv\Scripts\python -m pytest tests -q -k "matching"          # by name
+cd backend; .venv312\Scripts\python -m pytest tests -q                       # all (816 tests, ~8 min)
+cd backend; .venv312\Scripts\python -m pytest tests/test_buyer_rfq_intake.py -q   # one file
+cd backend; .venv312\Scripts\python -m pytest tests -q -k "matching"          # by name
 
 # Frontend checks (run from frontend/)
 npm run lint

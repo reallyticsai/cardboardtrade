@@ -1,6 +1,6 @@
 # Operations — Pricing and compliance policy
 
-> Last verified against code: 2026-12-02
+> Last verified against code: 2026-12-23
 
 ## Purpose
 Policies are the rules an admin sets. The pricing policy says the minimum margin. The compliance policy says how to treat quarantined stock, unverified catalog items and protected actions. Quote checks and guards follow the newest saved version.
@@ -22,7 +22,7 @@ Policies are the rules an admin sets. The pricing policy says the minimum margin
 A quote can get these findings. The worst one decides the result (Allow, Warning, Needs Review, Block).
 - POLICY_REQUIRED, QUOTE_EXPIRED_OR_INVALID, SELLING_PRICE_REQUIRED, LOGISTICS_COST_REQUIRED, UNVERIFIED_INVENTORY (all Block).
 - QUANTITY_OUTSIDE_STOCK_OR_MOQ, FRESH_SUPPLIER_PRICE_REQUIRED, INVALID_SUPPLIER_PRICE, VERIFIED_EXCHANGE_RATE_REQUIRED, INVALID_STOCK_QUANTITY_OR_PRICE_BASIS (all Block).
-- Owner band (D-009, `band_findings`): gross margin below 7 or above 12 gives BELOW_OWNER_MARGIN_BAND or ABOVE_OWNER_MARGIN_BAND. Both always Block. If the saved Operations minimum is outside 7-12, the result is PRICING_POLICY_OUTSIDE_OWNER_BAND (Needs Review). Otherwise a margin below the Operations minimum gives BELOW_MINIMUM_MARGIN, with the outcome set by `low_margin`.
+- Owner rules (D-009 and D-041, `band_findings`): the margin must be 12-35 percent for small orders (total seller cost below PKR 100,000), 7-12 percent for larger ones, and at least PKR 5,000 profit on every order. Breaking them gives BELOW_OWNER_MARGIN_BAND, ABOVE_OWNER_MARGIN_BAND or BELOW_MINIMUM_PROFIT. All three always Block. A quote that is not in PKR needs a USD/PKR `exchange_rate`, or it gets PKR_EXCHANGE_RATE_REQUIRED (Block). If the saved Operations minimum is outside 7-12, the result is PRICING_POLICY_OUTSIDE_OWNER_BAND (Needs Review). Otherwise, for large orders only, a margin below the Operations minimum gives BELOW_MINIMUM_MARGIN, with the outcome set by `low_margin`.
 - For a quote tied to a shortlist: SHORTLIST_ALLOCATION_MISMATCH (Block) if the quantity does not match the approved allocation.
 - For multi-line quotes: INCOMPLETE_OR_DUPLICATE_ALLOCATIONS and INCONSISTENT_QUOTE_CURRENCY (Block). The margin is checked on the total.
 
@@ -55,3 +55,4 @@ Writes `ops_policy_versions`, `ops_evaluations`, `ops_audit`. Reads shortlists, 
 ## Change notes
 - 2026-11-25: First write-up.
 - 2026-12-02: Owner decision D-009. The band is fixed at 7-12 percent and the Operations minimum can only raise the floor inside it. Band findings were added to the rules above.
+- 2026-12-22: Owner decision D-041. Order-size ranges and the PKR 5,000 minimum profit.

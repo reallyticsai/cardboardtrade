@@ -19,7 +19,7 @@ async function analyze(type,id){
 }
 async function openFirst(id='QA-INTENT-E1',current=true){await tab('Buyer Signals');const row=page.getByRole('row').filter({hasText:id});if(current)await expect(row.getByText('Source changed',{exact:true})).toHaveCount(0);await row.getByRole('button',{name:'Inspect signal',exact:true}).click();await expect(detail()).toBeVisible();}
 try{
- await page.goto(root+'/console/admin/agents/buyer-intent');await expect(page.getByRole('heading',{name:'Buyer Intent Signals',exact:true})).toBeVisible();
+ await page.goto(root+'/console/admin/agents/buyer-intent');await expect(page.getByRole('heading',{name:'Buying signals',exact:true})).toBeVisible();
  for(const t of ['Overview','Buyer Signals','Opportunities','Requirement Changes','Follow-Up Queue','Activity History','Settings'])await tab(t);checks.push('seven sections');
  await analyze('enquiry','QA-INTENT-E1');await openFirst();
  await expect(detail().getByText(/^(1000|2500) boxes$/).first()).toBeVisible();

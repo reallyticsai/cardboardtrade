@@ -23,9 +23,9 @@ export default function ListingPicker({ listings, action }: { listings: Listing[
     <form action={action}>
       {sel.map((id) => <input key={id} type="hidden" name="upload" value={id} />)}
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-[8px] border border-line bg-paper p-3">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search vendor or city" className="field !min-h-[38px] !w-56 !py-1.5 text-sm" />
-        <select value={line} onChange={(e) => setLine(e.target.value)} className={cls}><option value="">Any product</option>{allLines.map((l) => <option key={l}>{l}</option>)}</select>
-        <select value={sent} onChange={(e) => setSent(e.target.value)} className={cls}><option value="">Sent or not</option><option value="no">Not sent yet</option><option value="yes">Already sent</option></select>
+        <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search vendor or city" placeholder="Search vendor or city" className="field !min-h-[38px] !w-56 !py-1.5 text-sm" />
+        <select aria-label="Product" value={line} onChange={(e) => setLine(e.target.value)} className={cls}><option value="">Any product</option>{allLines.map((l) => <option key={l}>{l}</option>)}</select>
+        <select aria-label="Sent or not" value={sent} onChange={(e) => setSent(e.target.value)} className={cls}><option value="">Sent or not</option><option value="no">Not sent yet</option><option value="yes">Already sent</option></select>
         <span className="ml-auto text-sm text-stone">{listings.length} listings · {sel.length} selected</span>
       </div>
       <div className="overflow-x-auto rounded-[8px] border border-line bg-paper">
@@ -55,8 +55,9 @@ export default function ListingPicker({ listings, action }: { listings: Listing[
             })}
           </tbody>
         </table>
+        {!rows.length && <p className="px-4 py-8 text-sm text-stone">{listings.length ? "No listings match these filters." : "No published vendor listings with online stock yet."}</p>}
       </div>
-      <div className="sticky bottom-0 mt-4 flex items-center justify-between gap-4 border-t border-line bg-bone/95 py-4 backdrop-blur">
+      <div className="sticky bottom-0 mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-line bg-bone/95 py-4 backdrop-blur">
         <p className="text-sm text-stone">{sel.length ? <>{sel.length} listing{sel.length > 1 ? "s" : ""} selected · {selected.reduce((a, l) => a + l.lots, 0)} lots · {selected.reduce((a, l) => a + l.pcs, 0).toLocaleString("en-US")} pcs <button type="button" onClick={() => setSel([])} className="ml-2 underline">Clear selection</button></> : "Select listings to match them with buyers."}</p>
         <Go n={sel.length} />
       </div>

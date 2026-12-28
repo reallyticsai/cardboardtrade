@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageHead, Panel } from "@/components/console/ui";
+import { Breadcrumbs, ErrorState, Notice, SummaryStrip } from "@/components/console/workspace";
 import { financeRequest, isQuoteReference, type FinanceLedger } from "@/lib/trade/finance";
 import { formText } from "@/lib/trade/deal-thread";
+import { loadJson, type Loaded } from "@/lib/trade/load";
 
 export const metadata = { title: "Buyer receivables" };
 
@@ -47,23 +48,25 @@ export default async function FinanceLedgerPage({ params, searchParams }: {
   if (!isQuoteReference(reference)) notFound();
   const response = await financeRequest(`/${reference}`);
   if (response?.status === 404) notFound();
-  const quote = response?.ok ? await response.json() as FinanceLedger : null;
+  const result: Loaded<FinanceLedger> = response ? await loadJson(Promise.resolve(response))
+    : { ok: false, status: 0, kind: "unreachable", detail: "The backend service could not be reached." };
+  const quote = result.ok ? result.data : null;
   const recorded = quote?.invoice;
 
   return <>
-    <Link className="mb-4 inline-block underline" href="/console/finance">Back to invoices and payments</Link>
+    <Breadcrumbs items={[{ label: "Invoices & payments", href: "/console/finance" }, { label: reference }]} />
     <PageHead title={reference} sub={quote && `${quote.company} · ${quote.product}`} />
-    {typeof query.error === "string" && <p role="alert" className="mb-3 text-red-800">{query.error.slice(0, 280)}</p>}
-    {!quote ? <p role="alert">Could not load this quotation. Try again.</p> : <>
+    {typeof query.error === "string" && <Notice tone="bad">{query.error.slice(0, 280)}</Notice>}
+    {!result.ok ? <ErrorState what="This quotation" failure={result} /> : quote && <>
+      {recorded && <div className="max-w-3xl"><SummaryStrip items={[
+        { label: "Invoice total", value: `${recorded.currency} ${recorded.total}` },
+        { label: "Paid", value: `${recorded.currency} ${recorded.paid}` },
+        { label: "Outstanding", value: `${recorded.currency} ${recorded.balance}` },
+      ]} /></div>}
       <Panel className="mb-4 max-w-3xl p-4">
         {recorded ? <>
           <h2 className="text-xl font-semibold">Invoice {recorded.number}</h2>
           <p className="mt-1 text-sm text-stone">Issued {recorded.issued_on} · Due {recorded.due_on}</p>
-          <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-2 tabular-nums">
-            <div><dt>Invoice total</dt><dd>{recorded.currency} {recorded.total}</dd></div>
-            <div><dt>Paid</dt><dd>{recorded.currency} {recorded.paid}</dd></div>
-            <div><dt>Outstanding</dt><dd>{recorded.currency} {recorded.balance}</dd></div>
-          </dl>
         </> : <>
           <h2 className="text-xl font-semibold">Record issued invoice</h2>
           <p className="mt-1 text-sm text-stone">Accepted total {quote.quote_currency} {quote.quote_total}. Enter the number from the issued invoice.</p>

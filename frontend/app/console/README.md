@@ -1,13 +1,30 @@
 # Console pages and API routes
 
 > Every page under `/console` and every proxy under `/api/console`.
-> Last verified against code: 2026-12-02 (console shell, overview, AI Control Center, uploads, users reworked 2026-12-01; buyer market labels, pricing policy view and Retry buttons updated 2026-12-02)
+> Last verified against code: 2026-12-27 (menu and page regrouping, D-042; earlier: console shell, overview, AI Control Center, uploads, users reworked 2026-12-01; buyer market labels, pricing policy view and Retry buttons updated 2026-12-02)
 
 ## What it does
 This is the staff console. Staff sign in, manage stock lists, buyers and email sendouts, and open the AI agent dashboards.
 
 ## Sign-in guard
 `app/console/(app)/layout.tsx` calls `requireUser()` from `lib/trade/auth.ts`. With no valid session it redirects to `/console/login`. Many admin pages call `requireUser("admin")`. A sales user is then sent to `/console?denied=1`. The layout is `force-dynamic`. It also shows a banner when the data folder name starts with `.qa-` (a QA copy of the database). `/console/login` is outside the `(app)` group, so it needs no sign-in.
+
+## Menu (2026-12-27, D-042)
+The sidebar has Dashboard plus seven sections. Each section shows its pages as tabs at the top. The whole menu is one file, `lib/trade/navigation.ts`, used by `Sidebar.tsx` and `SectionNav.tsx`. To add a page, add it there.
+
+| Section | Tabs |
+|---|---|
+| Suppliers | Directory, Enquiries, Invitations, Verification, Supplier access |
+| Buyers | Directory, Enquiries, RFQ triage, Conversations, Matching, Buying signals, Sendouts |
+| Virtual Inventory | Verified stock, Uploaded lots, Supplier catalog, List uploads, Catalog review, Product approvals, Stock monitoring |
+| Freight & Cost | Overview, Courier rates, Order check, Shipment freight, Container pricing, Product margins |
+| Invoices & Payments | Quotations, Invoices & payments |
+| AI Control Center | Agents, Email Operations |
+| Users & Roles | Users & Roles |
+
+- The menu only decides what is shown. `requireUser()` on each page and the backend still decide access. `scripts/navigation.test.mjs` checks that no role sees a page its guard refuses.
+- All old addresses still work. Only headings and menu places changed.
+- The open tab inside an agent page is in the address (`?tab=`), so a tab can be linked and Back works.
 
 ## Pages
 | Route | Purpose | Who |
@@ -28,7 +45,13 @@ This is the staff console. Staff sign in, manage stock lists, buyers and email s
 | `/console/sendouts/[id]/buyers` | Step 2: pick buyers | any user |
 | `/console/sendouts/[id]/compose` | Step 3: write and test messages | any user |
 | `/console/sendouts/[id]/send` | Step 4: send (writes to the outbox) | any user |
-| `/console/admin/pricing` | Pricing and freight settings. The owner margin policy (7-12%) is shown read-only, with no save (D-009) | admin |
+| `/console/freight` | The three kinds of freight rate, margin rules and the exchange rate | admin |
+| `/console/freight/rates` | Upload and browse courier estimates | admin |
+| `/console/freight/order-check` | Does this parcel order make money? | admin |
+| `/console/freight/shipments` | Freight providers, shipment requests and confirmed rates | admin |
+| `/console/quotations` | Build and approve internal sales quotes | admin |
+| `/console/finance`, `/[reference]` | Invoices and payments on accepted quotations | admin, finance |
+| `/console/admin/pricing` | Container pricing: settings and port freight. The owner margin policy (7-12%) is shown read-only, with no save (D-009) | admin |
 | `/console/admin/users` | Users | admin |
 | `/console/admin/agents` | AI Control Center (agent list) | admin |
 | `/console/admin/agents/[id]` | One agent dashboard | admin; buyer-intent and buyer-matching open to any user |
@@ -96,7 +119,7 @@ Outside this folder: `app/api/request/route.ts` takes the public enquiry form.
 
 ## Console shell and overview (2026-12-01)
 - The overview no longer hides supplier-statistics errors. A failed call shows an error box with the status and a Retry link. It also shows a "Next actions" list built from real counts.
-- Uploads: empty state, a readable error when a save fails, wrapped step bar on phones. The list is titled "Catalog & List Uploads" to match the menu.
+- Uploads: empty state, a readable error when a save fails, wrapped step bar on phones. The list is titled "List uploads".
 - Users page: save and error messages are styled alerts.
 
 ## Rules added 2026-12-02

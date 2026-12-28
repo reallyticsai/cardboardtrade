@@ -41,7 +41,7 @@ export default function UploadForm({ action, vendors, preselect }: { action: (fd
         {v && <p className="mt-2 text-sm text-stone">{v.online} lots online now · status {v.status}{v.last ? ` · last upload ${v.last.slice(0, 10)}` : " · first upload"}</p>}
       </div>
       <div>
-        <div className="flex items-center justify-between"><span className="field-label">Raw file, as the vendor sent it <span className="font-normal text-stone">Required</span></span><button type="button" onClick={() => setPaste((p) => !p)} className="text-sm underline">{paste ? "Attach files instead" : "Paste email / WhatsApp text"}</button></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><span className="field-label">Raw file, as the vendor sent it <span className="font-normal text-stone">Required</span></span><button type="button" onClick={() => setPaste((p) => !p)} className="text-sm underline">{paste ? "Attach files instead" : "Paste email / WhatsApp text"}</button></div>
         {paste ? <textarea name="pasted" value={text} onChange={(e) => setText(e.target.value)} rows={6} className="field font-mono text-[13px]" placeholder="Paste the vendor's message exactly as received…" />
           : <Drop name="raw" multiple accept=".xlsx,.xls,.csv,.pdf,.png,.jpg,.jpeg,.webp,.txt" label="Drop the vendor's file here, or click to add" hint="Excel, CSV, PDF or image. Several files are fine." files={raw} onChange={setRaw} />}
       </div>

@@ -12,8 +12,8 @@ export default function ShipmentBookings({ deal, book, update }: {
   const staffDocuments = deal.documents.filter((document) => document.sender === "staff");
   if (!openQuotes.length && !bookings.length) return null;
 
-  return <section className="my-4" aria-label="Shipment bookings">
-    <h2 className="mb-3 text-xl font-semibold">Shipment bookings</h2>
+  return <section className="mb-5" aria-label="Shipment bookings">
+    <h2 className="mb-3 text-lg font-medium">Shipment bookings</h2>
     <div className="grid gap-4 lg:grid-cols-2">
       {openQuotes.map((quote) => <Panel className="p-4" key={quote.reference}>
         <h3 className="font-semibold">Record confirmed booking for {quote.reference}</h3>

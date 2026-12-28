@@ -41,6 +41,9 @@ export type Execution = { agent: string; table: string; what: string; total: Num
 export type Activity = { at: string; text: string; href?: string; source: string };
 export type ProviderRow = { id: string; name: string; href?: string; status: AgentStatus };
 export type Problem = { what: string; detail: string };
+/** Amounts are in minor units (cents or paisa). Each currency is its own row; they are never added together. */
+export type Money = { unpaid: number; currencies: { currency: string; invoiced: number; received: number; outstanding: number }[] };
+export type RunWeek = { label: string; completed: number; failed: number };
 
 export type Dashboard = {
   role: Role; generatedAt: string; problems: Problem[];
@@ -55,6 +58,8 @@ export type Dashboard = {
   email: { mode: string | null; rows: { label: string; value: Num; href?: string }[] } | null;
   tasks: { items: Task[]; total: Num; unreadable: number };
   executions: Execution[] | null; activity: Activity[]; alerts: Alert[];
+  /** null means "could not be read" (or not shown to this role). */
+  money: Money | null; buyerCountries: { label: string; value: number }[] | null; runWeeks: RunWeek[] | null;
   providers: { backend: { reachable: boolean; status: number } | null; rows: ProviderRow[] } | null;
 };
 
@@ -167,6 +172,57 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
   const quotesTotal = sum(quoteStatus);
   const quotesApproved = quoteStatus ? (quoteStatus["Approved"] ?? 0) : null;
   const exportPending = admin ? one("Export records awaiting review", "SELECT count(*) n FROM export_records WHERE status='Pending review'") : null;
+  const exportPendingSales = quoteStatus ? (quoteStatus["Pending review"] ?? 0) : 0;
+
+  // ---- SQL: invoices and payments. Same rule as backend/agents/buyer_rfq/finance.py: accepted quotations only,
+  // whole minor units, and a reversed payment does not count as received. ----
+  const invoices = admin ? safe("Invoices and payments", () => d.prepare(`SELECT i.currency, i.total_minor total,
+      coalesce((SELECT sum(p.amount_minor) FROM buyer_invoice_payments p WHERE p.quote_reference=i.quote_reference AND p.reversed_at IS NULL),0) paid
+    FROM buyer_invoices i JOIN buyer_portal_quotes q ON q.reference=i.quote_reference JOIN buyer_rfqs r ON r.id=q.rfq_id
+    WHERE q.response='accepted' AND NOT ${testSql("r.buyer_company")}`).all() as { currency: string; total: number; paid: number }[]) : null;
+  const money: Money | null = invoices && {
+    unpaid: invoices.filter((i) => i.total - i.paid > 0).length,
+    currencies: [...new Set(invoices.map((i) => i.currency))].sort().map((currency) => {
+      const rows = invoices.filter((i) => i.currency === currency);
+      const invoiced = rows.reduce((a, i) => a + i.total, 0), received = rows.reduce((a, i) => a + i.paid, 0);
+      return { currency, invoiced, received, outstanding: invoiced - received };
+    }),
+  };
+
+  // ---- chart: buyer leads by country (8 biggest, the rest together) ----
+  let buyerCountries: Dashboard["buyerCountries"] = null;
+  if (admin && buyerLeads) {
+    const byCountry = new Map<string, { label: string; value: number }>();
+    for (const lead of buyerLeads) {
+      const name = String(lead.country ?? "").trim();
+      const key = buyerMarket(name).iso2 ?? name.toLowerCase(); // two spellings of one country are one bar
+      const row = byCountry.get(key) ?? { label: name || "Country not recorded", value: 0 };
+      row.value += 1; byCountry.set(key, row);
+    }
+    const ranked = [...byCountry.values()].sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
+    const rest = ranked.slice(8).reduce((a, r) => a + r.value, 0);
+    buyerCountries = rest ? [...ranked.slice(0, 8), { label: "Other countries", value: rest }] : ranked;
+  }
+
+  // ---- chart: agent runs per calendar week (Monday start, UTC), last 8 weeks ----
+  let runWeeks: RunWeek[] | null = null;
+  if (admin) {
+    const day = 24 * 3600 * 1000, now = new Date();
+    const monday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - ((now.getUTCDay() + 6) % 7) * day;
+    const first = monday - 7 * 7 * day;
+    const reads = ["discovery_jobs", "buyer_discovery_jobs", "qualification_jobs"].map((table) => safe(`Weekly agent runs: ${table}`, () =>
+      d.prepare(`SELECT substr(created_at,1,10) day, coalesce(status LIKE '%ail%',0) failed, count(*) n FROM ${table}
+        WHERE substr(created_at,1,10) >= ? GROUP BY 1, 2`).all(new Date(first).toISOString().slice(0, 10)) as { day: string; failed: number; n: number }[]));
+    // one unreadable table would make every column too low, so show none
+    if (reads.every((rows) => rows != null)) {
+      const weeks = Array.from({ length: 8 }, (_, i) => ({ label: new Date(first + i * 7 * day).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }), completed: 0, failed: 0 }));
+      for (const row of reads.flatMap((rows) => rows ?? [])) {
+        const week = weeks[Math.floor((Date.parse(row.day) - first) / (7 * day))];
+        if (week) week[row.failed ? "failed" : "completed"] += row.n;
+      }
+      runWeeks = weeks;
+    }
+  }
 
   // ---- SQL: inventory (legacy and demo, kept apart from verified) ----
   const demoLots = one("Demo stock lots", "SELECT count(*) n FROM items WHERE price_source='demo-model'");
@@ -221,23 +277,23 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
     for (const r of rows ?? []) { const m = map(r); if (m.at) activity.push({ at: m.at, text: m.text, href: admin ? m.href : undefined, source }); }
   };
   const A = (id: string) => `/console/admin/agents/${id}`;
-  feed("Supplier Discovery", "SELECT id, status, found, duplicates, coalesce(finished_at, created_at) at FROM discovery_jobs ORDER BY id DESC LIMIT 5", (r) => ({ at: r.at, text: `Supplier research run ${r.id}: ${r.status}, ${r.found} new, ${r.duplicates} duplicates`, href: A("supplier-discovery") }));
-  feed("Supplier Qualification", "SELECT j.id, j.status, j.review_status, coalesce(j.finished_at, j.created_at) at, l.company FROM qualification_jobs j LEFT JOIN discovery_leads l ON l.id=j.lead_id ORDER BY j.id DESC LIMIT 5", (r) => ({ at: r.at, text: `Supplier check ${r.company ? `for ${r.company}` : `(run ${r.id})`}: ${r.status}, ${String(r.review_status).toLowerCase()}`, href: A("supplier-qualification") }));
-  feed("Catalog Intake", "SELECT id, name, status, updated_at at FROM catalog_jobs ORDER BY updated_at DESC LIMIT 3", (r) => ({ at: r.at, text: `Catalog import "${r.name}": ${r.status}`, href: A("supplier-catalog") }));
-  feed("Stock Monitor", "SELECT action, detail, created_at at FROM stock_audit ORDER BY id DESC LIMIT 4", (r) => ({ at: r.at, text: r.action, href: A("supplier-stock") }));
-  feed("Buyer Discovery", "SELECT id, status, found, failed, coalesce(finished_at, created_at) at FROM buyer_discovery_jobs ORDER BY id DESC LIMIT 3", (r) => ({ at: r.at, text: `Buyer research run ${r.id}: ${r.status}, ${r.found} found`, href: A("buyer-discovery") }));
-  feed("Buyer Matching", "SELECT id, status, coalesce(finished_at, created_at) at FROM buyer_match_jobs ORDER BY id DESC LIMIT 3", (r) => ({ at: r.at, text: `Matching job ${r.id}: ${r.status}`, href: A("buyer-matching") }));
-  feed("Buyer RFQ", "SELECT rfq_id, event_type, created_at at FROM buyer_rfq_events ORDER BY id DESC LIMIT 4", (r) => ({ at: r.at, text: `RFQ ${r.rfq_id}: ${String(r.event_type).replace(/^rfq\./, "").replace(/_/g, " ")}`, href: A("buyer-rfq") }));
-  feed("Pricing guard", "SELECT agent, action, created_at at FROM ops_audit ORDER BY id DESC LIMIT 3", (r) => ({ at: r.at, text: `${r.agent}: ${r.action}`, href: "/console/admin/pricing" }));
-  feed("Supplier portal", "SELECT action, vendor_id, created_at at FROM supplier_portal_audit ORDER BY id DESC LIMIT 4", (r) => ({ at: r.at, text: `Supplier portal: ${r.action}`, href: r.vendor_id ? `/console/vendors/${r.vendor_id}` : "/console/verification" }));
-  feed("Quotations", "SELECT record_id, action, created_at at FROM export_audit ORDER BY id DESC LIMIT 4", (r) => ({ at: r.at, text: `Export record ${r.record_id}: ${r.action}`, href: "/console/admin/agents/buyer-discovery?tab=Export%20Quotations" }));
-  feed("Email approvals", "SELECT approval_id, action, created_at at FROM email_approval_audit ORDER BY id DESC LIMIT 3", (r) => ({ at: r.at, text: `Email approval ${r.approval_id}: ${r.action}`, href: "/console/admin/email-operations" }));
-  feed("Enquiries", "SELECT id, company, country, received_at at FROM enquiries ORDER BY received_at DESC LIMIT 3", (r) => ({ at: r.at, text: `Website enquiry from ${r.company} (${r.country})`, href: `/console/enquiries/${r.id}` }), false);
-  feed("Uploads", "SELECT u.id, u.status, u.created_at at, v.name FROM uploads u JOIN vendors v ON v.id=u.vendor_id ORDER BY u.id DESC LIMIT 3", (r) => ({ at: r.at, text: `Stock upload from ${r.name}: ${r.status}`, href: `/console/uploads/${r.id}` }), false);
-  feed("Sendouts", "SELECT id, name, sent_at at FROM sendouts WHERE status='sent' ORDER BY sent_at DESC LIMIT 2", (r) => ({ at: r.at, text: `Sendout ${r.name ?? r.id} sent`, href: "/console/sendouts" }), false);
+  feed("Supplier Discovery", "SELECT id, status, found, duplicates, coalesce(finished_at, created_at) at FROM discovery_jobs ORDER BY id DESC LIMIT 50", (r) => ({ at: r.at, text: `Supplier research run ${r.id}: ${r.status}, ${r.found} new, ${r.duplicates} duplicates`, href: A("supplier-discovery") }));
+  feed("Supplier Qualification", "SELECT j.id, j.status, j.review_status, coalesce(j.finished_at, j.created_at) at, l.company FROM qualification_jobs j LEFT JOIN discovery_leads l ON l.id=j.lead_id ORDER BY j.id DESC LIMIT 50", (r) => ({ at: r.at, text: `Supplier check ${r.company ? `for ${r.company}` : `(run ${r.id})`}: ${r.status}, ${String(r.review_status).toLowerCase()}`, href: A("supplier-qualification") }));
+  feed("Catalog Intake", "SELECT id, name, status, updated_at at FROM catalog_jobs ORDER BY updated_at DESC LIMIT 50", (r) => ({ at: r.at, text: `Catalog import "${r.name}": ${r.status}`, href: A("supplier-catalog") }));
+  feed("Stock Monitor", "SELECT action, detail, created_at at FROM stock_audit ORDER BY id DESC LIMIT 50", (r) => ({ at: r.at, text: r.action, href: A("supplier-stock") }));
+  feed("Buyer Discovery", "SELECT id, status, found, failed, coalesce(finished_at, created_at) at FROM buyer_discovery_jobs ORDER BY id DESC LIMIT 50", (r) => ({ at: r.at, text: `Buyer research run ${r.id}: ${r.status}, ${r.found} found`, href: A("buyer-discovery") }));
+  feed("Buyer Matching", "SELECT id, status, coalesce(finished_at, created_at) at FROM buyer_match_jobs ORDER BY id DESC LIMIT 50", (r) => ({ at: r.at, text: `Matching job ${r.id}: ${r.status}`, href: A("buyer-matching") }));
+  feed("Buyer RFQ", "SELECT rfq_id, event_type, created_at at FROM buyer_rfq_events ORDER BY id DESC LIMIT 50", (r) => ({ at: r.at, text: `RFQ ${r.rfq_id}: ${String(r.event_type).replace(/^rfq\./, "").replace(/_/g, " ")}`, href: A("buyer-rfq") }));
+  feed("Pricing guard", "SELECT agent, action, created_at at FROM ops_audit ORDER BY id DESC LIMIT 50", (r) => ({ at: r.at, text: `${r.agent}: ${r.action}`, href: "/console/admin/pricing" }));
+  feed("Supplier portal", "SELECT action, vendor_id, created_at at FROM supplier_portal_audit ORDER BY id DESC LIMIT 50", (r) => ({ at: r.at, text: `Supplier portal: ${r.action}`, href: r.vendor_id ? `/console/vendors/${r.vendor_id}` : "/console/verification" }));
+  feed("Quotations", "SELECT a.record_id, a.action, a.created_at at, e.kind FROM export_audit a JOIN export_records e ON e.id=a.record_id ORDER BY a.id DESC LIMIT 50", (r) => ({ at: r.at, text: `Export record ${r.record_id}: ${r.action}`, href: r.kind === "sales" ? "/console/quotations" : "/console/freight/shipments" }));
+  feed("Email approvals", "SELECT approval_id, action, created_at at FROM email_approval_audit ORDER BY id DESC LIMIT 50", (r) => ({ at: r.at, text: `Email approval ${r.approval_id}: ${r.action}`, href: "/console/admin/email-operations" }));
+  feed("Enquiries", "SELECT id, company, country, received_at at FROM enquiries ORDER BY received_at DESC LIMIT 50", (r) => ({ at: r.at, text: `Website enquiry from ${r.company} (${r.country})`, href: `/console/enquiries/${r.id}` }), false);
+  feed("Uploads", "SELECT u.id, u.status, u.created_at at, v.name FROM uploads u JOIN vendors v ON v.id=u.vendor_id ORDER BY u.id DESC LIMIT 50", (r) => ({ at: r.at, text: `Stock upload from ${r.name}: ${r.status}`, href: `/console/uploads/${r.id}` }), false);
+  feed("Sendouts", "SELECT id, name, sent_at at FROM sendouts WHERE status='sent' ORDER BY sent_at DESC LIMIT 50", (r) => ({ at: r.at, text: `Sendout ${r.name ?? r.id} sent`, href: "/console/sendouts" }), false);
   const normalizeAt = (s: string) => (s.includes("T") ? s : s.replace(" ", "T") + "Z");
   activity.sort((a, b) => normalizeAt(b.at).localeCompare(normalizeAt(a.at)));
-  const recent = activity.slice(0, 14);
+  const recent = activity.slice(0, 50);
 
   // ---- provider health (admin): same inputs as the AI Control Center ----
   let providers: Dashboard["providers"] = null;
@@ -319,9 +375,9 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
   add({ group: "Buyers", key: "sourcing", label: "Alternative sourcing requests", value: sourcingTotal, href: "/console/admin/agents/buyer-matching",
     sub: sourcing ? `${sourcingOpen} open` : undefined,
     why: "A sourcing request is created when a buyer need cannot be met from verified stock. No matching job has found such a gap.", next: { label: "Open Buyer Matching", href: "/console/admin/agents/buyer-matching" } });
-  add({ group: "Quotes and operations", key: "quotes", label: "Quotations", value: quotesTotal, href: "/console/admin/agents/buyer-discovery?tab=Export%20Quotations", adminOnly: true,
+  add({ group: "Quotes and operations", key: "quotes", label: "Quotations", value: quotesTotal, href: "/console/quotations", adminOnly: true,
     sub: quoteStatus && quotesTotal ? Object.entries(quoteStatus).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(", ") : undefined,
-    why: "No sales quotation has been prepared. A quotation needs verified stock, an approved freight rate and a reviewed buyer.", next: { label: "Open Export Quotations", href: "/console/admin/agents/buyer-discovery?tab=Export%20Quotations" } });
+    why: "No sales quotation has been prepared. A quotation needs verified stock, an approved freight rate and a reviewed buyer.", next: { label: "Open quotations", href: "/console/quotations" } });
   add({ group: "Quotes and operations", key: "tasks", label: "Pending admin approvals", value: null, href: "#tasks", adminOnly: true }); // filled below
   add({ group: "Quotes and operations", key: "failed-jobs", label: "Failed agent runs", value: failedJobsTotal, href: "#executions", adminOnly: true,
     sub: "All time, from the job tables", why: "No agent run has failed.", next: { label: "Open AI Control Center", href: "/console/admin/agents" } });
@@ -343,7 +399,7 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
     t("Buyer leads waiting for review", buyerLeadsPending, "/console/admin/agents/buyer-discovery", "leads", "buyer_discovery_leads");
     t("RFQs waiting for review", pendingRfqReview, "/console/admin/agents/buyer-rfq", "RFQs", "buyer-rfq summary");
     t("Matching results waiting for review", pendingMatchReviews, "/console/admin/agents/buyer-matching", "results", "buyer-matching summary");
-    t("Export records waiting for review", exportPending, "/console/admin/agents/buyer-discovery?tab=Export%20Quotations", "records", "export_records");
+    t("Export records waiting for review", exportPending, exportPendingSales ? "/console/quotations" : "/console/freight/shipments", "records", "export_records");
   }
   const unreadable = tasks.filter((x) => x.count == null).length;
   const tasksTotal = admin ? tasks.reduce((a, x) => a + (x.count ?? 0), 0) : null;
@@ -358,7 +414,7 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
 
   // ---- quotes and email blocks ----
   const policy = exportSummary?.profit_policy;
-  const quotes = admin ? { byStatus: quoteStatus, total: quotesTotal, policy: policy ? `${policy.method_in_use?.replace(/_/g, " ") ?? policy.method} margin, band ${policy.band_in_use?.[0] ?? policy.band_min}% to ${policy.band_in_use?.[1] ?? policy.band_max}%` : null } : null;
+  const quotes = admin ? { byStatus: quoteStatus, total: quotesTotal, policy: policy ? `${policy.method_in_use?.replace(/_/g, " ") ?? policy.method}; large orders ${policy.band_in_use?.[0] ?? policy.band_min}% to ${policy.band_in_use?.[1] ?? policy.band_max}%${policy.small_band ? `, small orders ${policy.small_band[0]}% to ${policy.small_band[1]}%` : ""}` : null } : null;
   const stockCounts: J = stockSummary?.counts ?? null;
   const email = admin ? {
     mode: typeof stockSummary?.email?.mode === "string" ? stockSummary.email.mode : null,
@@ -379,10 +435,11 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
     const band = policy?.band_in_use ?? (policy ? [policy.band_min, policy.band_max] : null);
     const lo = band ? Number(band[0]) : NaN, hi = band ? Number(band[1]) : NaN;
     const opsMin = opsPricing?.policy?.payload?.minimum_margin;
+    const small = policy?.small_band ? ` Small orders use ${policy.small_band[0]}% to ${policy.small_band[1]}%.` : "";
     if (Number.isFinite(lo) && Number.isFinite(hi)) {
-      if (opsMin != null && Number.isFinite(Number(opsMin)) && (Number(opsMin) < lo || Number(opsMin) > hi)) alerts.push({ tone: "bad", text: `The Pricing guard's saved minimum margin is ${opsMin}%. The owner's approved band is ${lo}% to ${hi}%.`, href: "/console/admin/pricing", action: "Review the pricing policy" });
+      if (opsMin != null && Number.isFinite(Number(opsMin)) && (Number(opsMin) < lo || Number(opsMin) > hi)) alerts.push({ tone: "bad", text: `The Pricing guard's saved minimum margin is ${opsMin}%. It must be between ${lo}% and ${hi}%, the owner's margin band for large orders.${small}`, href: "/console/admin/agents/ops-pricing?tab=Settings", action: "Review the pricing policy" });
       const settingMargin = safe("Margin setting", () => (d.prepare("SELECT value FROM settings WHERE key='margin_pct'").get() as { value: string } | undefined)?.value);
-      if (settingMargin != null && Number.isFinite(Number(settingMargin)) && (Number(settingMargin) < lo || Number(settingMargin) > hi)) alerts.push({ tone: "bad", text: `The margin setting is ${settingMargin}%, outside the owner's ${lo}% to ${hi}% band.`, href: "/console/admin/pricing", action: "Fix the margin setting" });
+      if (settingMargin != null && Number.isFinite(Number(settingMargin)) && (Number(settingMargin) < lo || Number(settingMargin) > hi)) alerts.push({ tone: "bad", text: `The margin setting is ${settingMargin}%, outside the owner's ${lo}% to ${hi}% band for large orders.${small}`, href: "/console/admin/pricing", action: "Fix the margin setting" });
     }
     if (policy?.settings_conflict) alerts.push({ tone: "warn", text: "The saved margin settings disagree with the owner's decision.", href: "/console/admin/pricing", action: "Open pricing settings" });
     if (providers) {
@@ -426,8 +483,8 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
     { label: "Matching jobs", unit: "jobs", value: matchJobsTotal, href: "/console/admin/agents/buyer-matching", source: "buyer_match_jobs" },
     { label: "Eligible matches", unit: "matches", value: num(matching?.eligible_matches), href: "/console/admin/agents/buyer-matching", source: "buyer-matching summary" },
     ...(admin ? [
-      { label: "Quotations", unit: "quotations", value: quotesTotal, href: "/console/admin/agents/buyer-discovery?tab=Export%20Quotations", source: "export_records (kind = sales)" },
-      { label: "Quotations approved", unit: "quotations", value: quotesApproved, href: "/console/admin/agents/buyer-discovery?tab=Export%20Quotations", source: "export_records status = Approved" },
+      { label: "Quotations", unit: "quotations", value: quotesTotal, href: "/console/quotations", source: "export_records (kind = sales)" },
+      { label: "Quotations approved", unit: "quotations", value: quotesApproved, href: "/console/quotations", source: "export_records status = Approved" },
     ] : []),
   ];
 
@@ -443,6 +500,6 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
       uploads, uploadsTotal,
     },
     quotes, email, tasks: { items: tasks.filter((x) => x.count == null || x.count > 0).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)), total: tasksTotal, unreadable },
-    executions, activity: recent, alerts: uniqueAlerts, providers,
+    executions, activity: recent, alerts: uniqueAlerts, providers, money, buyerCountries, runWeeks,
   };
 }

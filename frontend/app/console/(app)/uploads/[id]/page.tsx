@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/trade/auth";
 import { runCheck, type StoredFile } from "@/lib/trade/uploads";
 import type { Issue, Row } from "@/lib/trade/template";
 import { PageHead, Panel, Pill, Td, Th, fmtDateTime, fmtInt, statusTone } from "@/components/console/ui";
+import { Breadcrumbs, Notice } from "@/components/console/workspace";
 
 export const metadata = { title: "Upload" };
 
@@ -21,7 +22,7 @@ export default async function UploadDetail({ params }: { params: Promise<{ id: s
   const user = await requireUser("supplierCosts");
   const id = Number((await params).id);
   const u = db().prepare("SELECT u.*, v.name vendor, v.id vid, v.status vendor_status, usr.name by_name FROM uploads u JOIN vendors v ON v.id = u.vendor_id LEFT JOIN users usr ON usr.id = u.created_by WHERE u.id = ?").get(id) as
-    { id: number; status: string; raw_files: string; transformed_file: string; transformed_sha: string; rows_total: number; rows_ok: number; rows_error: number; issues: string; parsed: string; note: string | null; created_at: string; checked_at: string | null; published_at: string | null; vendor: string; vid: number; vendor_status: string; by_name: string | null } | undefined;
+    { id: number; status: string; raw_files: string; transformed_file: string | null; transformed_sha: string | null; rows_total: number; rows_ok: number; rows_error: number; issues: string; parsed: string; note: string | null; created_at: string; checked_at: string | null; published_at: string | null; vendor: string; vid: number; vendor_status: string; by_name: string | null } | undefined;
   if (!u || u.note?.toLowerCase().startsWith("demo list generated")) notFound();
   const raw = json<StoredFile[]>(u.raw_files, []);
   const issues = json<Issue[]>(u.issues, []);
@@ -31,9 +32,10 @@ export default async function UploadDetail({ params }: { params: Promise<{ id: s
   const steps = [["Uploaded", true], ["Checked", ["checked", "published", "superseded"].includes(u.status)], ["Published", ["published", "superseded"].includes(u.status)]] as const;
   return (
     <>
-      <p className="mb-2 text-sm text-stone"><Link href="/console/uploads" className="underline">Catalog &amp; List Uploads</Link> / U-{String(id).padStart(4, "0")}</p>
+      <Breadcrumbs items={[{ label: "List uploads", href: "/console/uploads" }, { label: `U-${String(id).padStart(4, "0")}` }]} />
       <PageHead title={u.vendor} sub={<>Uploaded {fmtDateTime(u.created_at)}{u.by_name ? ` by ${u.by_name}` : ""}{u.note ? ` · ${u.note}` : ""}</>}>
         <Pill tone={statusTone(u.status)}>{u.status}</Pill>
+        {user.role === "admin" && u.status !== "published" && u.status !== "superseded" && <form action={recheck}><input type="hidden" name="id" value={id} /><button className="btn btn-line !h-10">Run the check again</button></form>}
       </PageHead>
 
       <ol className="mb-6 flex flex-wrap gap-2">
@@ -41,30 +43,30 @@ export default async function UploadDetail({ params }: { params: Promise<{ id: s
         {u.status === "failed" && <li className="rounded-full bg-[#fbe6e1] px-3 py-1 text-sm text-[#a12d16]">Check failed</li>}
       </ol>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Panel className="p-5">
-          <p className="label-mono text-stone">Raw file(s) as sent</p>
+      {u.status === "checked" && <Notice>Submit the source document through <Link className="underline" href="/console/admin/agents/supplier-catalog">Catalog Intake</Link> for provenance review and publication.</Notice>}
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Panel className="min-w-0 break-words p-5">
+          <h2 className="text-[15px] font-medium">Raw file(s) as sent</h2>
           <ul className="mt-3 space-y-2 text-sm">{raw.map((f) => <li key={f.path}><a className="underline" href={`/api/console/files/${f.path}`}>{f.name.replace(/^[0-9a-f]{12}-/, "")}</a><span className="block font-mono text-[11px] text-stone">sha256 {f.sha256.slice(0, 20)}… · {fmtInt(f.size / 1024)} KB</span></li>)}</ul>
         </Panel>
-        <Panel className="p-5">
-          <p className="label-mono text-stone">Transformed file</p>
+        <Panel className="min-w-0 break-words p-5">
+          <h2 className="text-[15px] font-medium">Transformed file</h2>
+          {u.transformed_file ? <>
           <p className="mt-3 text-sm"><a className="underline" href={`/api/console/files/${u.transformed_file}`}>{u.transformed_file.split("/").pop()!.replace(/^[0-9a-f]{12}-/, "")}</a></p>
-          <p className="font-mono text-[11px] text-stone">sha256 {u.transformed_sha.slice(0, 20)}…</p>
-          {user.role === "admin" && u.status !== "published" && u.status !== "superseded" && <form action={recheck} className="mt-3"><input type="hidden" name="id" value={id} /><button className="text-sm underline">Run the check again</button></form>}
+          <p className="font-mono text-[11px] text-stone">sha256 {u.transformed_sha?.slice(0, 20) ?? "not recorded"}</p>
+          </> : <p className="mt-3 text-sm text-stone">Not recorded</p>}
         </Panel>
-        <Panel className="p-5">
-          <p className="label-mono text-stone">Contract check</p>
+        <Panel className="min-w-0 break-words p-5">
+          <h2 className="text-[15px] font-medium">Contract check</h2>
           <p className="mt-3 font-display text-3xl tabular-nums">{u.rows_ok}<span className="text-lg text-stone"> / {u.rows_total} rows pass</span></p>
           <p className="text-sm text-stone">{errors.length} errors · {warnings.length} warnings · {online} lots online from this upload</p>
-          {u.status === "checked" && <p role="status" className="mt-4 text-sm">
-            Submit the source document through <Link className="underline" href="/console/admin/agents/supplier-catalog">Catalog Intake</Link> for provenance review and publication.
-          </p>}
         </Panel>
       </div>
 
       {issues.length > 0 && (
         <Panel className="mt-6 overflow-x-auto">
-          <p className="label-mono border-b border-line px-4 py-3 text-stone">Issues</p>
+          <h2 className="border-b border-line px-4 py-3 text-[15px] font-medium">Issues</h2>
           <table className="w-full"><thead><tr><Th>Row</Th><Th>Column</Th><Th>Level</Th><Th>Message</Th></tr></thead>
             <tbody>{issues.map((x, i) => <tr key={i}><Td className="tabular-nums">{x.row || "File"}</Td><Td>{x.column}</Td><Td><Pill tone={x.level === "error" ? "bad" : "warn"}>{x.level}</Pill></Td><Td className="whitespace-normal">{x.message}</Td></tr>)}</tbody></table>
         </Panel>
@@ -72,7 +74,7 @@ export default async function UploadDetail({ params }: { params: Promise<{ id: s
 
       {rows.length > 0 && (
         <Panel className="mt-6 overflow-x-auto">
-          <p className="label-mono border-b border-line px-4 py-3 text-stone">Rows read from the transformed file</p>
+          <h2 className="border-b border-line px-4 py-3 text-[15px] font-medium">Rows read from the transformed file</h2>
           <table className="w-full"><thead><tr><Th></Th><Th>SKU</Th><Th>Product</Th><Th>Description</Th><Th>Choice</Th><Th>Ply</Th><Th>Size mm</Th><Th className="text-right">Qty</Th><Th className="text-right">Price</Th><Th>Location</Th></tr></thead>
             <tbody>{rows.map((r, i) => (
               <tr key={i} className={r._ok ? "" : "bg-[#fbe6e1]/50"}>

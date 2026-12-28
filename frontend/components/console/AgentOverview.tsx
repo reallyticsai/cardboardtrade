@@ -5,10 +5,17 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, Boxes, RefreshCw, Search, Settings2, Users } from "lucide-react";
 import { AGENTS } from "@/lib/trade/agents";
 import { buildStatus, fetchAgent, fetchPlatform, type AgentStatus, type Platform } from "@/lib/trade/agent-status";
+import { SECTIONS } from "@/lib/trade/navigation";
 import { Panel, Pill } from "./ui";
+import { TabBar } from "./Tabs";
 
 const groups = [{ name: "Supplier", group: "Supplier agents" }, { name: "Buyer", group: "Buyer agents" }, { name: "Operations", group: "Shared operations" }] as const;
 type Category = typeof groups[number]["name"];
+const groupNames = groups.map((group) => group.name);
+const groupLabels = Object.fromEntries(groups.map((g) => [g.name, `${g.name} (${AGENTS.filter((a) => a.group === g.group).length})`]));
+
+/** The other menu section that also lists this agent as a tab, if any. */
+const alsoUnder = (id: string) => SECTIONS.find((section) => section.id !== "ai" && section.tabs.some((t) => t.href === `/console/admin/agents/${id}`))?.label;
 
 function categoryFromQuery(value?: string): Category {
   const normalized = value?.toLowerCase();
@@ -35,6 +42,13 @@ export default function AgentOverview({ initialCategory }: { initialCategory?: s
     return () => { live = false; };
   }, [tick]);
 
+  const openGroup = (next: Category) => {
+    setTab(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("category", next.toLowerCase());
+    window.history.replaceState(null, "", url);
+  };
+
   const backend = platform === undefined ? null : platform?.health;
   const selected = groups.find((group) => group.name === tab)!;
   return <>
@@ -48,23 +62,19 @@ export default function AgentOverview({ initialCategory }: { initialCategory?: s
       </div>
       <button type="button" onClick={() => { setStatuses({}); setTick((t) => t + 1); }} className="btn btn-line !h-9 gap-1.5 text-sm"><RefreshCw className="size-3.5" aria-hidden />Refresh all</button>
     </Panel>
-    <div role="tablist" aria-label="Agent groups" className="mb-6 flex gap-1 overflow-x-auto border-b border-line">
-      {groups.map((group) => {
-        const count = AGENTS.filter((a) => a.group === group.group).length;
-        return <button key={group.name} type="button" role="tab" id={`tab-${group.name}`} aria-controls="agent-cards" aria-selected={tab === group.name} onClick={() => setTab(group.name)} className={`whitespace-nowrap border-b-2 px-3 py-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-accent sm:px-5 ${tab === group.name ? "border-accent font-semibold text-accent" : "border-transparent text-stone hover:text-ink"}`}>{group.name} ({count})</button>;
-      })}
-    </div>
-    <section role="tabpanel" id="agent-cards" aria-labelledby={`tab-${tab}`} className="grid gap-4 md:grid-cols-2">
+    <TabBar label="Agent groups" tabs={groupNames} names={groupLabels} active={tab} onChange={openGroup} panelId="agent-cards" idPrefix="tab" />
+    <section role="tabpanel" id="agent-cards" aria-labelledby={`tab-${groupNames.indexOf(tab)}`} className="grid gap-4 md:grid-cols-2">
       {AGENTS.filter((agent) => agent.group === selected.group).map((agent) => {
         const status = statuses[agent.id];
         const Icon = agent.id === "supplier-discovery" ? Search : tab === "Supplier" ? Boxes : tab === "Buyer" ? Users : Settings2;
-        return <Link data-testid="agent-card" data-agent-id={agent.id} key={agent.id} href={`/console/admin/agents/${agent.id}`} className="group min-w-0 rounded-xl border border-line bg-paper p-5 transition hover:border-accent/50 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-accent sm:p-6">
+        return <Link data-testid="agent-card" data-agent-id={agent.id} key={agent.id} href={`/console/admin/agents/${agent.id}`} className="group min-w-0 rounded-[8px] border border-line bg-paper p-5 transition hover:border-accent/50 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-accent sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <span className="rounded-lg bg-bone p-2.5 text-accent"><Icon size={21} strokeWidth={1.6} aria-hidden /></span>
             {status ? <Pill tone={status.connection.tone} title={status.connection.detail}>{status.connection.label}</Pill> : <Pill tone="muted">Checking connection</Pill>}
           </div>
           <h2 className="mt-4 text-lg font-semibold">{agent.name}</h2>
           <p className="mt-1.5 text-sm leading-6 text-stone">{agent.purpose}</p>
+          {alsoUnder(agent.id) && <p className="mt-1 text-xs text-stone">Also under {alsoUnder(agent.id)}</p>}
           {!status ? <div className="mt-4 h-24 animate-pulse rounded bg-bone" aria-label="Loading status" /> : (
             <dl className="mt-4 grid grid-cols-[6.5rem_minmax(0,1fr)] sm:grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-t border-line pt-4 text-[13px]">
               <dt className="text-stone">Setup</dt><dd title={status.setup.detail}><Pill tone={status.setup.tone}>{status.setup.label}</Pill></dd>

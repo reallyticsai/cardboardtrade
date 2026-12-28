@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/trade/auth";
 import { saveLegacy } from "@/lib/trade/legacy-actions";
 import { lanes } from "@/lib/trade/pricing";
 import { PageHead, Panel, Pill, Td, Th, fmtDate } from "@/components/console/ui";
-import { EmptyState, FilterBar, FilterField, Pagination, StatusBadge, SummaryStrip, inputClass } from "@/components/console/workspace";
+import { EmptyState, FilterBar, FilterField, Notice, Pagination, StatusBadge, SummaryStrip, inputClass } from "@/components/console/workspace";
 import { loadDirectory, SORTS, type DirRow } from "./data";
 
 export const metadata = { title: "Buyers" };
@@ -53,8 +53,8 @@ export default async function Buyers({ searchParams }: { searchParams: Promise<P
   const head = (label: string, key: string) => <Th><Link href={sortHref(key)} className="hover:underline" prefetch={false}>{label}{sort === key ? (dir === 1 ? " ↑" : " ↓") : ""}</Link></Th>;
   return (
     <>
-      {f.saveError && <p role="alert">{f.saveError}</p>}{f.saved && <p role="status">Record added.</p>}
-      <PageHead title="Buyers" sub="Buyer companies and their market eligibility.">{user.role === "admin" && <Link href="?add=1" className="btn btn-ink !h-10">Add buyer</Link>}</PageHead>
+      <PageHead title="Buyers" sub="Buyer companies and their market eligibility.">{user.role === "admin" && <><Link href="/console/admin/agents/buyer-discovery" className="btn btn-line !h-10">Find buyers</Link><Link href="?add=1" className="btn btn-ink !h-10">Add buyer</Link></>}</PageHead>
+      {f.saveError && <Notice tone="bad">{f.saveError}</Notice>}{f.saved && <Notice tone="good">Record added.</Notice>}
       <SummaryStrip items={[
         { label: "Buyers", value: all.length },
         { label: "Eligible", value: all.filter((r) => r.eligibility.allowed).length, href: "?elig=eligible" },
@@ -65,6 +65,7 @@ export default async function Buyers({ searchParams }: { searchParams: Promise<P
       ]} />
       {f.add && user.role === "admin" && (
         <Panel className="mb-4 p-5">
+          <h2 className="mb-3 text-base font-medium">Add buyer</h2>
           <form action={addBuyer} className="grid gap-3 md:grid-cols-4">
             <div className="md:col-span-2"><label className="field-label">Company</label><input name="name" required className="field" /></div>
             <div><label htmlFor="buyer-country" className="field-label">Country</label><input id="buyer-country" name="country" required maxLength={200} autoComplete="country-name" className="field" /></div>

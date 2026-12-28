@@ -119,7 +119,7 @@ await check("synthetic inventory, recipients and duplicate supplier listings are
   assert.ok(fluteColumn >= 0, `Flute column missing from ${headers.join(", ")}`);
   const row = table.locator("tbody tr").filter({ hasText: "QA Synthetic Supplier" }).first();
   assert.equal((await row.locator("td").nth(fluteColumn).innerText()).trim(), "E");
-  await page.getByRole("heading", { name: "Inventory" }).waitFor();
+  await page.getByRole("heading", { name: "Uploaded lots" }).waitFor();
 });
 
 await check("blocked supplier upload cannot be published", async () => {
@@ -249,8 +249,8 @@ await check("shared sidebar active, hover and keyboard states stay light", async
   assert.notEqual(states.bg, "rgb(14, 16, 19)");
   assert.equal(await active.locator('[data-testid="nav-active-indicator"]').evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(227, 91, 44)");
   await active.focus();
-  await page.locator('[data-testid="console-sidebar-navigation"] a[href="/console/inventory"]').hover();
-  const hover = await page.locator('[data-testid="console-sidebar-navigation"] a[href="/console/inventory"]').evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.locator('[data-testid="console-sidebar-navigation"] a:not([data-nav-active="true"])').first().hover();
+  const hover = await page.locator('[data-testid="console-sidebar-navigation"] a:not([data-nav-active="true"])').first().evaluate((el) => getComputedStyle(el).backgroundColor);
   assert.notEqual(hover, "rgb(14, 16, 19)");
 });
 
@@ -280,7 +280,7 @@ await check("AI Control Center tabs, compact cards and ten connected detail dash
 });
 
 await check("Admin pages and operator pages are reachable for Admin", async () => {
-  for (const [url, title] of [["/console/admin/users", "Users & Roles"], ["/console/admin/pricing", "Pricing & Freight"], ["/console/inventory", "Inventory"], ["/console/uploads", "Catalog & List Uploads"], ["/console/vendors", "Supplier Directory"], ["/console/buyers", "Buyers"], ["/console/enquiries", "Enquiries"], ["/console/sendouts", "Sendout Tracking"]]) {
+  for (const [url, title] of [["/console/admin/users", "Users & Roles"], ["/console/admin/pricing", "Container pricing"], ["/console/inventory", "Uploaded lots"], ["/console/uploads", "List uploads"], ["/console/vendors", "Suppliers"], ["/console/buyers", "Buyers"], ["/console/enquiries", "Enquiries"], ["/console/sendouts", "Sendouts"]]) {
     const response = await page.goto(`${base}${url}`, { waitUntil: "domcontentloaded" });
     assert.equal(response.status(), 200, url);
     await page.getByRole("heading", { name: title, exact: true }).waitFor();
@@ -315,8 +315,8 @@ await check("mobile sidebar opens and closes without horizontal overflow", async
   const nav = p.getByTestId("console-sidebar-navigation");
   assert.equal(await nav.isVisible(), true);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  await nav.getByRole("link", { name: "Inventory", exact: true }).click();
-  await p.getByRole("heading", { name: "Inventory" }).waitFor({ state: "visible" });
+  await nav.getByRole("link", { name: "Virtual Inventory", exact: true }).click();
+  await p.getByRole("heading", { name: "Verified stock", exact: true }).waitFor({ state: "visible" });
   await mobile.close();
 });
 

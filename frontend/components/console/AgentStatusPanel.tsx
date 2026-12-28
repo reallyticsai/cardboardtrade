@@ -17,22 +17,35 @@ export function FactCell({ title, fact }: { title: string; fact: Fact }) {
   );
 }
 
-/** Full status block shown above an agent dashboard. */
+/** One-line status above an agent dashboard; "Show details" opens the full block. */
 export default function AgentStatusPanel({ agent }: { agent: AgentInfo }) {
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [tick, setTick] = useState(0);
+  const [choice, setChoice] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
     void Promise.all([fetchAgent(agent.route), fetchPlatform()]).then(([result, platform]) => { if (live) setStatus(buildStatus(agent, result, platform)); });
     return () => { live = false; };
   }, [agent, tick]);
+  const pills = status ? [["Connection", status.connection], ["Setup", status.setup], ["Worker", status.worker], ["Execution", status.execution]] as const : null;
+  // Open by itself when something is wrong, until the person chooses.
+  const open = choice ?? Boolean(status && (status.failure || pills?.some(([, fact]) => fact.tone === "bad")));
   return (
-    <Panel className="mb-6 p-5">
+    <Panel className="mb-5 px-4 py-3">
       <section aria-label={`${agent.name} status`} data-testid="agent-status-panel">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div><p className="label-mono text-stone">Agent status</p><p className="mt-1 max-w-3xl text-sm text-stone">{agent.boundary}</p></div>
-          <button type="button" onClick={() => { setStatus(null); setTick((t) => t + 1); }} className="btn btn-line !h-9 gap-1.5 text-sm"><RefreshCw className="size-3.5" aria-hidden />Refresh status</button>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+          <p className="font-medium">Agent status</p>
+          {!status ? <Pill tone="muted">Checking</Pill> : <>
+            {pills?.map(([name, fact]) => <Pill key={name} tone={fact.tone} title={fact.detail}>{name}: {fact.label}</Pill>)}
+            <span className="text-stone">{status.reviews?.count == null ? "Waiting count not reported" : `${status.reviews.count} ${status.reviews.label}`}</span>
+          </>}
+          <span className="ml-auto flex flex-wrap gap-2">
+            <button type="button" aria-expanded={open} aria-controls="agent-status-details" onClick={() => setChoice(!open)} className="btn btn-line !h-9 text-sm">{open ? "Hide details" : "Show details"}</button>
+            <button type="button" onClick={() => { setStatus(null); setTick((t) => t + 1); }} className="btn btn-line !h-9 gap-1.5 text-sm"><RefreshCw className="size-3.5" aria-hidden />Refresh status</button>
+          </span>
         </div>
+        <div id="agent-status-details" hidden={!open}>
+        <p className="my-4 max-w-3xl border-t border-line pt-4 text-sm text-stone">{agent.boundary}</p>
         {!status ? <div className="grid animate-pulse gap-4 sm:grid-cols-4" aria-busy="true" aria-label="Loading status">{[0, 1, 2, 3].map((i) => <div key={i} className="h-16 rounded bg-bone" />)}</div> : (
           <>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -49,6 +62,7 @@ export default function AgentStatusPanel({ agent }: { agent: AgentInfo }) {
             {status.notes.length > 0 && <ul className="mt-4 list-disc space-y-1 pl-5 text-[13px] text-stone">{status.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
           </>
         )}
+        </div>
       </section>
     </Panel>
   );

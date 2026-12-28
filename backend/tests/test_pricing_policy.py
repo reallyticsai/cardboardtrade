@@ -1,4 +1,4 @@
-"""Owner pricing policy (D-009): gross margin, 7-12 %, fixed. Old settings rows are ignored."""
+"""Owner pricing policy (D-009, D-041): gross margin, range by order size. Old settings rows are ignored."""
 import json
 import sqlite3
 from decimal import Decimal
@@ -73,6 +73,16 @@ def test_old_settings_rows_do_not_block_an_existing_quote(tmp_path, monkeypatch)
     assert not any('outside the allowed band' in b for b in record['blockers'])
     assert not any('differs from the owner' in b for b in record['blockers'])
     assert api.summary()['profit_policy']['settings_conflict'] is True
+
+
+def test_order_size_rules_and_edges():
+    assert profit_policy.band_for(Decimal('99999.99')) == (12, 35)
+    assert profit_policy.band_for(Decimal(100000)) == (7, 12)
+    assert profit_policy.profit_shortfall(Decimal(4999)) == 1
+    assert profit_policy.profit_shortfall(Decimal(5000)) == 0
+    assert profit_policy.to_pkr(Decimal(10), 'USD', Decimal(280)) == 2800
+    assert profit_policy.to_pkr(Decimal(10), 'PKR') == 10
+    assert profit_policy.to_pkr(Decimal(10), 'USD') is None and profit_policy.to_pkr(Decimal(10), 'EUR', Decimal(1)) is None
 
 
 @pytest.mark.parametrize('ops_minimum,expected,warns', [

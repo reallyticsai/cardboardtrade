@@ -31,7 +31,7 @@ export default async function NewInvitation({ searchParams }: { searchParams: Pr
   const f = await searchParams;
   const application = /^[a-f0-9]{32}$/.test(f.application ?? "") ? f.application! : "";
   const vendor = /^\d{1,12}$/.test(f.vendor ?? "") ? f.vendor! : "";
-  const crumbs = <Breadcrumbs items={[{ label: "Supplier Invitations", href: "/console/supplier-invitations" }, { label: "Preview and send" }]} />;
+  const crumbs = <Breadcrumbs items={[{ label: "Invitations", href: "/console/supplier-invitations" }, { label: "Preview and send" }]} />;
   if (!application && !vendor) return <>{crumbs}<PageHead title="Send an invitation" /><p className="text-sm">Pick a supplier from the <Link className="underline" href="/console/supplier-invitations">Ready to invite</Link> list.</p></>;
   const result = await loadJson<Preview>(portal("/admin/invitations/preview", application ? { application_id: application } : { vendor_id: Number(vendor) }, "admin"));
   if (!result.ok) return <>{crumbs}<ErrorState what="The invitation preview" failure={result} retryHref={`/console/supplier-invitations/new?${application ? "application=" + application : "vendor=" + vendor}`} /></>;

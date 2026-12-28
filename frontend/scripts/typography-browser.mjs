@@ -33,7 +33,7 @@ try{
  });
  if(!before){
   await check('All four implemented supplier dashboards retain their interfaces',async()=>{
-   for(const [id,title] of [['supplier-discovery','Supplier Discovery'],['supplier-qualification','Supplier Verification & Market Prices'],['supplier-catalog','Supplier Catalog Intake'],['supplier-stock','Supplier Stock Monitor']]){
+   for(const [id,title] of [['supplier-discovery','Supplier Discovery'],['supplier-qualification','Supplier Qualification'],['supplier-catalog','Catalog review'],['supplier-stock','Stock monitoring']]){
     await measure(id,'/console/admin/agents/'+id);assert.equal(await page.getByRole('heading',{name:'Dashboard preview',exact:true}).count(),0);await page.getByRole('heading',{name:title,exact:true}).waitFor();
     if(id==='supplier-catalog')for(const tab of ['Overview','Catalog Imports','Product Review','Supplier Catalog']){await page.getByRole('tab',{name:tab,exact:true}).click();await page.getByRole('tabpanel',{name:tab,exact:true}).waitFor();}
     if(id==='supplier-stock')for(const tab of ['Overview','Suppliers','Stock Requests','Supplier Inbox','Inventory Changes','Follow-Ups','Agent Activity','Settings']){await page.getByRole('tab',{name:tab,exact:true}).click();await page.getByRole('tabpanel',{name:tab,exact:true}).waitFor();}

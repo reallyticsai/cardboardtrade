@@ -6,7 +6,7 @@ import { permits } from "@/lib/trade/roles";
 import { requireUser } from "@/lib/trade/auth";
 import { recordVersion, saveLegacy } from "@/lib/trade/legacy-actions";
 import { PageHead, Panel, Pill, Td, Th, fmtDateTime, fmtInt, statusTone } from "@/components/console/ui";
-import { ErrorState, StatusBadge } from "@/components/console/workspace";
+import { Breadcrumbs, ErrorState, Notice, StatusBadge } from "@/components/console/workspace";
 import { Fact, Section, VerifiedBadge, portalLabel, sourceLabel } from "@/components/console/supplier-ui";
 import { portalGet } from "@/lib/trade/supplier-workspace";
 
@@ -54,16 +54,62 @@ export default async function Vendor({ params, searchParams }: { params: Promise
   const field = (k: string, val: React.ReactNode) => (<div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line/70 py-2.5 text-sm last:border-0"><dt className="text-stone">{k}</dt><dd className="min-w-0 break-words">{val || <span className="text-stone">—</span>}</dd></div>);
   return (
     <>
-      {saveError && <p role="alert">{saveError}</p>}{saved && <p role="status">Supplier saved.</p>}
-      <p className="mb-2 text-sm text-stone"><Link href="/console/vendors" className="underline">Vendors</Link> / {v.code}</p>
+      <Breadcrumbs items={[{ label: "Suppliers", href: "/console/vendors" }, { label: v.code }]} />
+      {saveError && <Notice tone="bad">{saveError}</Notice>}{saved && <Notice tone="good">Supplier saved.</Notice>}
       <PageHead title={v.name} sub={v.legal_name ?? undefined}>
-        {user.role === "admin" && <Link href={`/console/vendors/${v.id}/management`} className="btn btn-ink">Supplier management</Link>}
+        {user.role === "admin" && <Link href={`/console/vendors/${v.id}/management`} className="btn btn-ink !h-10">Supplier management</Link>}
         <Pill tone={statusTone(v.status)}>{v.status}</Pill>
-        <Link href={`/console/uploads/new?vendor=${v.id}`} className="btn btn-ink !h-10">Upload a list</Link>
+        <Link href={`/console/uploads/new?vendor=${v.id}`} className="btn btn-line !h-10">Upload a list</Link>
         <Link href={`/console/inventory?vendor=${v.id}`} className="btn btn-line !h-10 text-ink">View stock</Link>
       </PageHead>
       {profileResult && !profileResult.ok && <div className="mb-6"><ErrorState what="The portal profile of this supplier" failure={profileResult} retryHref={`/console/vendors/${id}`} /></div>}
-      {pr && <div className="mb-6 grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.3fr_1fr]">
+        <Panel className="min-w-0 p-5">
+          <h2 className="mb-2 text-[15px] font-medium">Supplier details</h2>
+          <dl>
+            {field("City", v.city)}{field("Address", v.address)}
+            {field("Website", v.website && <a href={v.website} target="_blank" rel="noreferrer" className="underline">{v.website}</a>)}
+            {field("Email", v.email && <a href={`mailto:${v.email}`} className="underline">{v.email}</a>)}{field("Phone", v.phone)}
+            {field("Type", v.business_type)}
+            {field("Product lines", <div className="flex flex-wrap gap-1">{json<string[]>(v.product_lines, []).map((l) => <Pill key={l}>{l}</Pill>)}</div>)}
+            {permits(user.role, "supplierCosts") && field("What sources confirm", v.evidence)}{permits(user.role, "supplierCosts") && field("Export evidence", v.export_evidence)}{field("Certifications", v.certifications)}
+            {field("Research confidence", v.confidence && <Pill tone={v.confidence === "high" ? "good" : v.confidence === "low" ? "warn" : "info"}>{v.confidence}</Pill>)}
+            {field("Sources", <ul className="space-y-1">{json<string[]>(v.sources, []).map((s) => <li key={s}><a href={s} target="_blank" rel="noreferrer" className="break-all text-[13px] underline">{s}</a></li>)}</ul>)}
+          </dl>
+        </Panel>
+        <div className="min-w-0 space-y-6">
+          <Panel className="p-5">
+            <h2 className="text-[15px] font-medium">Account</h2>
+            <form action={update.bind(null,id,version)} className="mt-3 space-y-3">
+              <input type="hidden" name="id" value={v.id} />
+              <div><label className="field-label">Supplier name</label><input name="name" required defaultValue={v.name} className="field" /></div>
+              <div><label className="field-label">Legal name</label><input name="legal_name" defaultValue={v.legal_name ?? ""} className="field" /></div>
+              <div><label className="field-label">City</label><input name="city" required defaultValue={v.city} className="field" /></div>
+              <div><label className="field-label">Address</label><input name="address" defaultValue={v.address ?? ""} className="field" /></div>
+              <div><label className="field-label">Website</label><input name="website" type="url" defaultValue={v.website ?? ""} className="field" /></div>
+              <div><label className="field-label">Contact email</label><input name="email" type="email" defaultValue={v.email ?? ""} className="field" /></div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="field-label">Status</label><select name="status" aria-label="Supplier status" disabled={user.role !== "admin"} defaultValue={v.status} className="field">{["prospect", "onboarding", "active", ...(user.role === "admin" ? ["blocked"] : [])].map((s) => <option key={s}>{s}</option>)}</select></div>
+                <div><label className="field-label">Account manager</label><select name="am" defaultValue={v.am_user_id ?? ""} className="field"><option value="">—</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
+              </div>
+              {permits(user.role, "supplierCosts") && <div><label className="field-label">Notes</label><textarea name="notes" defaultValue={v.notes ?? ""} rows={5} className="field text-sm" readOnly={user.role !== "admin"} /></div>}
+              {user.role === "admin" && <button className="btn btn-ink">Save</button>}
+              {user.role === "admin" && <p className="text-[12px] text-stone">Blocking takes all of this vendor&apos;s lots offline.</p>}
+            </form>
+          </Panel>
+          <Panel className="overflow-x-auto">
+            <h2 className="border-b border-line px-4 py-3 text-[15px] font-medium">Online stock</h2>
+            <table className="w-full"><tbody>{lots.map((l) => <tr key={l.line + l.choice}><Td>{l.line}</Td><Td><Pill tone={l.choice === "1st" ? "good" : "warn"}>{l.choice}</Pill></Td><Td className="text-right tabular-nums">{l.n} lots</Td><Td className="text-right tabular-nums">{fmtInt(l.pcs)} pcs</Td></tr>)}</tbody></table>
+            {!lots.length && <p className="px-4 py-6 text-sm text-stone">No stock online.</p>}
+          </Panel>
+          <Panel className="overflow-x-auto">
+            <h2 className="border-b border-line px-4 py-3 text-[15px] font-medium">Uploads</h2>
+            <table className="w-full"><thead><tr><Th>#</Th><Th>Status</Th><Th className="text-right">Rows</Th><Th>When</Th></tr></thead><tbody>{uploads.map((u) => <tr key={u.id}><Td><Link className="font-mono text-[12px] underline" href={`/console/uploads/${u.id}`}>U-{String(u.id).padStart(4, "0")}</Link></Td><Td><Pill tone={statusTone(u.status)}>{u.status}</Pill></Td><Td className="text-right tabular-nums">{u.rows_ok}/{u.rows_total}</Td><Td className="text-stone">{fmtDateTime(u.created_at)}</Td></tr>)}</tbody></table>
+            {!uploads.length && <p className="px-4 py-6 text-sm text-stone">No uploads yet.</p>}
+          </Panel>
+        </div>
+      </div>
+      {pr && <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Section title="Onboarding and verification">
           <dl>
             <Fact label="Source">{sourceLabel[pr.facts.source]}{pr.application && <> · <Link className="underline" href={`/console/supplier-enquiries/${pr.application.id}`}>application {pr.application.id.slice(0, 8)}</Link></>}{pr.lead && <> · discovery lead #{pr.lead.id}</>}</Fact>
@@ -76,7 +122,7 @@ export default async function Vendor({ params, searchParams }: { params: Promise
           <div className="mt-4 flex flex-wrap gap-2">
             <Link className="btn !h-9 !px-3 text-sm" href={`/console/vendors/${v.id}/management`}>Supplier management</Link>
             <Link className="btn !h-9 !px-3 text-sm" href={`/console/supplier-invitations/new?vendor=${v.id}`}>Invite to portal</Link>
-            <Link className="btn !h-9 !px-3 text-sm" href="/console/verification">Verification Center</Link>
+            <Link className="btn !h-9 !px-3 text-sm" href="/console/verification">Verification</Link>
           </div>
         </Section>
         <Section title="Contacts and categories">
@@ -97,50 +143,6 @@ export default async function Vendor({ params, searchParams }: { params: Promise
           {pr.activity.length === 0 ? <p className="text-sm text-stone">No portal activity yet.</p> : <ul className="grid gap-1.5 text-[13px]">{pr.activity.slice(0, 12).map((a, i) => <li key={i}>{a.action} <span className="text-stone">· {a.actor_name ?? "Supplier"} · {fmtDateTime(a.created_at)}</span></li>)}</ul>}
         </Section>
       </div>}
-      <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-        <Panel className="p-5">
-          <dl>
-            {field("City", v.city)}{field("Address", v.address)}
-            {field("Website", v.website && <a href={v.website} target="_blank" rel="noreferrer" className="underline">{v.website}</a>)}
-            {field("Email", v.email && <a href={`mailto:${v.email}`} className="underline">{v.email}</a>)}{field("Phone", v.phone)}
-            {field("Type", v.business_type)}
-            {field("Product lines", <div className="flex flex-wrap gap-1">{json<string[]>(v.product_lines, []).map((l) => <Pill key={l}>{l}</Pill>)}</div>)}
-            {permits(user.role, "supplierCosts") && field("What sources confirm", v.evidence)}{permits(user.role, "supplierCosts") && field("Export evidence", v.export_evidence)}{field("Certifications", v.certifications)}
-            {field("Research confidence", v.confidence && <Pill tone={v.confidence === "high" ? "good" : v.confidence === "low" ? "warn" : "info"}>{v.confidence}</Pill>)}
-            {field("Sources", <ul className="space-y-1">{json<string[]>(v.sources, []).map((s) => <li key={s}><a href={s} target="_blank" rel="noreferrer" className="break-all text-[13px] underline">{s}</a></li>)}</ul>)}
-          </dl>
-        </Panel>
-        <div className="space-y-6">
-          <Panel className="p-5">
-            <p className="label-mono text-stone">Account</p>
-            <form action={update.bind(null,id,version)} className="mt-3 space-y-3">
-              <input type="hidden" name="id" value={v.id} />
-              <div><label className="field-label">Supplier name</label><input name="name" required defaultValue={v.name} className="field" /></div>
-              <div><label className="field-label">Legal name</label><input name="legal_name" defaultValue={v.legal_name ?? ""} className="field" /></div>
-              <div><label className="field-label">City</label><input name="city" required defaultValue={v.city} className="field" /></div>
-              <div><label className="field-label">Address</label><input name="address" defaultValue={v.address ?? ""} className="field" /></div>
-              <div><label className="field-label">Website</label><input name="website" type="url" defaultValue={v.website ?? ""} className="field" /></div>
-              <div><label className="field-label">Contact email</label><input name="email" type="email" defaultValue={v.email ?? ""} className="field" /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><label className="field-label">Status</label><select name="status" aria-label="Supplier status" disabled={user.role !== "admin"} defaultValue={v.status} className="field">{["prospect", "onboarding", "active", ...(user.role === "admin" ? ["blocked"] : [])].map((s) => <option key={s}>{s}</option>)}</select></div>
-                <div><label className="field-label">Account manager</label><select name="am" defaultValue={v.am_user_id ?? ""} className="field"><option value="">—</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
-              </div>
-              {permits(user.role, "supplierCosts") && <div><label className="field-label">Notes</label><textarea name="notes" defaultValue={v.notes ?? ""} rows={5} className="field text-sm" readOnly={user.role !== "admin"} /></div>}
-              {user.role === "admin" && <button className="btn btn-ink">Save</button>}
-              {user.role === "admin" && <p className="text-[12px] text-stone">Blocking takes all of this vendor&apos;s lots offline.</p>}
-            </form>
-          </Panel>
-          <Panel>
-            <p className="label-mono border-b border-line px-4 py-3 text-stone">Online stock</p>
-            <table className="w-full"><tbody>{lots.map((l) => <tr key={l.line + l.choice}><Td>{l.line}</Td><Td><Pill tone={l.choice === "1st" ? "good" : "warn"}>{l.choice}</Pill></Td><Td className="text-right tabular-nums">{l.n} lots</Td><Td className="text-right tabular-nums">{fmtInt(l.pcs)} pcs</Td></tr>)}</tbody></table>
-            {!lots.length && <p className="px-4 py-6 text-sm text-stone">No stock online.</p>}
-          </Panel>
-          <Panel>
-            <p className="label-mono border-b border-line px-4 py-3 text-stone">Uploads</p>
-            <table className="w-full"><thead><tr><Th>#</Th><Th>Status</Th><Th className="text-right">Rows</Th><Th>When</Th></tr></thead><tbody>{uploads.map((u) => <tr key={u.id}><Td><Link className="font-mono text-[12px] underline" href={`/console/uploads/${u.id}`}>U-{String(u.id).padStart(4, "0")}</Link></Td><Td><Pill tone={statusTone(u.status)}>{u.status}</Pill></Td><Td className="text-right tabular-nums">{u.rows_ok}/{u.rows_total}</Td><Td className="text-stone">{fmtDateTime(u.created_at)}</Td></tr>)}</tbody></table>
-          </Panel>
-        </div>
-      </div>
     </>
   );
 }

@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/trade/auth";
 import { optionsOf } from "@/lib/trade/mail";
 import { getSendout, messages, sendAll } from "@/lib/trade/sendout";
 import { PageHead, Panel, Pill, Td, Th, fmtDateTime, statusTone } from "@/components/console/ui";
+import { Breadcrumbs, EmptyState, Notice, SummaryStrip } from "@/components/console/workspace";
 import Steps from "@/components/console/Steps";
 import PricingNotes from "@/components/console/PricingNotes";
 import SendButton from "@/components/console/SendButton";
@@ -40,16 +41,17 @@ export default async function Send({ params }: { params: Promise<{ id: string }>
   const counts = msgs.reduce<Record<string, number>>((a, m) => ((a[m.status] = (a[m.status] ?? 0) + 1), a), {});
   return (
     <>
-      <PageHead title={s.name ?? "Sendout"} sub={sent ? `Sent ${fmtDateTime(s.sent_at)} by ${sender?.name ?? "—"}` : "Final check before sending."}>{sent && <Pill tone="good">sent</Pill>}</PageHead>
+      <Breadcrumbs items={[{ label: "Sendouts", href: "/console/sendouts" }, { label: s.name || "Sendout" }]} />
+      <PageHead title={s.name || "Sendout"} sub={sent ? `Sent ${fmtDateTime(s.sent_at)} by ${sender?.name ?? "—"}` : "Final check before sending."}>{sent && <Pill tone="good">sent</Pill>}</PageHead>
       <Steps active={3} id={id} locked={sent} />
       {o.includePrice && <PricingNotes cfr={o.incoterm === "CFR"} />}
-      <div className="mb-6 grid gap-3 sm:grid-cols-4">
-        <Panel className="p-4"><p className="font-display text-2xl">{msgs.length}</p><p className="label-mono text-stone">Emails</p></Panel>
-        <Panel className="p-4"><p className="font-display text-2xl">{o.attachList ? "Excel" : "None"}</p><p className="label-mono text-stone">Attachment</p></Panel>
-        <Panel className="p-4"><p className="font-display text-2xl">{o.includePrice ? (o.incoterm === "CFR" ? "CFR (estimate)" : "FOB") : "Offer"}</p><p className="label-mono text-stone">Price basis</p></Panel>
-        <Panel className="p-4"><p className="font-display text-2xl">{smtp ? "SMTP" : "Outbox"}</p><p className="label-mono text-stone">Delivery</p></Panel>
-      </div>
-      {!smtp && <p className="mb-6 rounded-[6px] border border-line bg-paper px-4 py-3 text-sm text-stone"><strong className="text-ink">Draft-only mode.</strong> Email messages are written to the local outbox for review and are never sent to recipients.</p>}
+      <SummaryStrip items={[
+        { label: "Emails", value: msgs.length },
+        { label: "Attachment", value: o.attachList ? "Excel" : "None" },
+        { label: "Price basis", value: o.includePrice ? (o.incoterm === "CFR" ? "CFR (estimate)" : "FOB") : "Offer" },
+        { label: "Delivery", value: smtp ? "SMTP" : "Outbox" },
+      ]} />
+      {!smtp && <Notice><strong>Draft-only mode.</strong> Email messages are written to the local outbox for review and are never sent to recipients.</Notice>}
 
       <Panel className="overflow-x-auto">
         <table className="w-full">
@@ -68,8 +70,9 @@ export default async function Send({ params }: { params: Promise<{ id: string }>
               </>}
             </tr>))}</tbody>
         </table>
+        {!msgs.length && <EmptyState title="No emails" actions={sent ? undefined : <Link className="btn btn-line" href={`/console/sendouts/${id}/buyers`}>Go back and include buyers</Link>} />}
       </Panel>
-      <div className="sticky bottom-0 mt-6 flex items-center justify-between gap-4 border-t border-line bg-bone/95 py-4 backdrop-blur">
+      <div className="sticky bottom-0 mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line bg-bone/95 py-4 backdrop-blur">
         <span className="text-sm text-stone">{sent ? Object.entries(counts).map(([k, v]) => `${v} ${k === "outbox" ? "in outbox" : k}`).join(" · ") : `${msgs.length} emails ready, sending as ${sender?.name ?? "—"}`}</span>
         {sent ? <Link href="/console/sendouts" className="btn btn-ink">Back to tracking</Link> : (
           <span className="flex gap-2"><Link href={`/console/sendouts/${id}/compose`} className="btn btn-line text-ink">Back</Link><form action={send}><input type="hidden" name="id" value={id} /><SendButton n={msgs.length} smtp={smtp} /></form></span>

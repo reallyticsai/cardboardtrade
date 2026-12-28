@@ -3,6 +3,7 @@ import { db, json } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
 import { generateMessages, getSendout, sendoutMatches } from "@/lib/trade/sendout";
 import { PageHead } from "@/components/console/ui";
+import { Breadcrumbs } from "@/components/console/workspace";
 import Steps from "@/components/console/Steps";
 import BuyerPicker, { type Row } from "@/components/console/BuyerPicker";
 
@@ -36,7 +37,8 @@ export default async function MatchedBuyers({ params }: { params: Promise<{ id: 
   }));
   return (
     <>
-      <PageHead title="Buyer Sendouts" sub={<>{ups.map((u) => `${u.name} (${u.city}) · ${u.lots} lots · ${u.pcs.toLocaleString("en-US")} pcs`).join("  ·  ")}. Transit times are Karachi to the buyer&apos;s port.</>} />
+      <Breadcrumbs items={[{ label: "Sendouts", href: "/console/sendouts" }, { label: s.name || "Sendout" }]} />
+      <PageHead title={s.name || "Sendout"} sub={<>{ups.map((u) => `${u.name} (${u.city}) · ${u.lots} lots · ${u.pcs.toLocaleString("en-US")} pcs`).join("  ·  ")}. Transit times are Karachi to the buyer&apos;s port.</>} />
       <Steps active={1} id={id} />
       <BuyerPicker rows={rows} action={save} sendoutId={id} />
     </>

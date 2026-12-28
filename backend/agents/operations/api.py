@@ -236,7 +236,8 @@ def multi_quote_result(conn, payload, rules, user, at):
         findings.append({'code':'INCOMPLETE_OR_DUPLICATE_ALLOCATIONS','outcome':'Block'})
     if len({line.currency for line in lines}) != 1:
         findings.append({'code':'INCONSISTENT_QUOTE_CURRENCY','outcome':'Block'})
-    result = pricing.consolidate(results, rules)
+    rate = next(filter(None, map(pricing.usd_to_pkr, lines)), None)
+    result = pricing.consolidate(results, rules, lines[0].currency, rate)
     if findings:
         result.update(decision='Block', calculation={}, findings=result['findings'] + findings)
     return 'shortlist:'+str(payload.shortlist_id)+'/allocations', result, [row['version'], versions]

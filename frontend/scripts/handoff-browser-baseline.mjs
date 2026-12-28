@@ -188,7 +188,7 @@ try {
      await page.getByRole('button',{name:'Outbox',exact:true}).click();
      entry.tabs.push('Draft review', 'Revision history', 'Approval history', 'Outbox');
      await page.getByRole('link',{name:'Open Supplier Stock Monitor',exact:true}).click();
-     await page.getByRole('heading',{name:'Supplier Stock Monitor',exact:true}).waitFor();
+     await page.getByRole('heading',{name:'Stock monitoring',exact:true}).waitFor();
      await page.goBack();
      await page.getByRole('heading',{name:'Email Operations',exact:true}).waitFor();
     }

@@ -1,7 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import AgentConnectionBadge from "./AgentConnectionBadge";
+import OrderCheck from "./OrderCheck";
+import { TabBar, useUrlTab } from "./Tabs";
 import { Pill } from "./ui";
 import { StatusBadge } from "./workspace";
 
@@ -18,6 +21,8 @@ const sections = {
   sales: { label: "4. Profit & quotations", endpoint: "sales", review: "approve", hint: "Build a sales quote from a verified freight rate and an approved supplier shortlist." },
 } as const;
 type Kind = keyof typeof sections;
+// The shipment freight page shows these three. The quotations page shows "sales" only.
+const freightKinds = ["provider", "request", "freight"] as const;
 type Entry = {
   id: number; status: string; rate_status?: string; provider_name?: string; verified_quote_ids?: number[];
   payload: Record<string, unknown>; comparison?: Record<string, string | number | null>;
@@ -26,7 +31,7 @@ type Entry = {
 };
 type Failure = { status: number; detail: string };
 type Result<T> = { ok: true; data: T } | { ok: false; failure: Failure };
-type PolicyInfo = { method: string | null; pending: boolean; method_in_use: string; band_in_use: string[] };
+type PolicyInfo = { method: string | null; pending: boolean; method_in_use: string; band_in_use: string[]; small_band?: string[]; small_order_cost_pkr?: string; minimum_profit_pkr?: string };
 type Shortlist = { id: number; status: string; stale: boolean; buyer_name?: string; delivery_location?: string; allocation_rows?: { product: string | null }[]; payload: { complete?: boolean; quantity?: string; unit?: string } };
 
 function detailText(detail: unknown): string {
@@ -139,8 +144,11 @@ function chargesFrom(fd: FormData, name: string) {
   return parsed;
 }
 
-export default function ExportQuotes() {
-  const [kind, setKind] = useState<Kind>("provider");
+/** `area` picks what one page shows. "all" is the combined workspace at the old address. */
+export default function ExportQuotes({ area = "all" }: { area?: "all" | "freight" | "quotations" }) {
+  const [urlTab, setUrlTab] = useUrlTab(freightKinds, "provider");
+  const [kind, setKind] = useState<Kind>(area === "freight" ? urlTab : area === "quotations" ? "sales" : "provider");
+  const [checking, setChecking] = useState(false);
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [loadFailure, setLoadFailure] = useState<Failure | null>(null);
   const [selected, setSelected] = useState<Entry>();
@@ -223,7 +231,7 @@ export default function ExportQuotes() {
       else setActionFailure(result.failure);
     } finally { setBusy(false); }
   }
-  const switchKind = (k: Kind) => { if (k === kind) return; setKind(k); setSelected(undefined); setActionFailure(null); setDetailFailure(null); setReason(""); setPrefill({}); };
+  const switchKind = (k: Kind) => { setChecking(false); if (k === kind) return; setKind(k); setSelected(undefined); setActionFailure(null); setDetailFailure(null); setReason(""); setPrefill({}); if (area === "freight" && k !== "sales") setUrlTab(k); };
 
   const providerOptions = lookups.providers.map((p) => [String(p.id), `#${p.id} ${label(p)} · ${p.status}`] as [string, string]);
   const freightOptions = lookups.freight.map((f) => [String(f.id), `#${f.id} ${label(f)} → ${String((f.payload.shipment as Record<string, unknown>)?.delivery_location ?? "")} · ${f.rate_status ?? f.status}`] as [string, string]);
@@ -239,21 +247,30 @@ export default function ExportQuotes() {
   const blocked = kind === "sales" && !!selected && (!!selected.blockers?.length || selected.status !== "Approved");
   const approveBlocked = kind === "sales" && !!selected?.blockers?.length;
   const sub = "mt-3 rounded-lg border border-line p-4";
+  const pkr = (value?: string) => `PKR ${Number(value ?? 0).toLocaleString("en-US")}`;
+  const bands = policy?.small_band
+    ? `${policy.small_band[0]}–${policy.small_band[1]}% for orders costing less than ${pkr(policy.small_order_cost_pkr)}, ${policy.band_in_use[0]}–${policy.band_in_use[1]}% for larger ones, and at least ${pkr(policy.minimum_profit_pkr)} profit per order`
+    : `band ${policy?.band_in_use[0]}–${policy?.band_in_use[1]}%`;
 
-  return <section className="space-y-4 rounded-xl border border-line bg-paper p-4 sm:p-5" data-testid="export-quotes">
+  return <section className={area === "all" ? "space-y-4 rounded-xl border border-line bg-paper p-4 sm:p-5" : "space-y-4"} data-testid="export-quotes">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-semibold">Freight Intelligence & Export Quotations</h2>
+      {area === "all" && <h2 className="text-xl font-semibold">Freight Intelligence & Export Quotations</h2>}
       <AgentConnectionBadge endpoint="/api/console/export-quotes/summary" />
+      {area === "quotations" && <Link href="/console/freight/shipments" className="text-sm underline">Providers and freight rates are in Shipment freight</Link>}
     </div>
-    <p data-testid="eq-policy" className="rounded-[6px] border border-line bg-bone px-3 py-2 text-[13px] text-stone">
+    {area !== "freight" && <p data-testid="eq-policy" className="rounded-[6px] border border-line bg-bone px-3 py-2 text-[13px] text-stone">
       {policy
-        ? `${policy.pending ? "Pricing policy pending owner decision (OQ-047): " : "Pricing policy: "}${policy.method_in_use === "gross_margin" ? "gross margin, price = cost ÷ (1 − m)" : "markup, price = cost × (1 + m)"}, band ${policy.band_in_use[0]}–${policy.band_in_use[1]}%.`
+        ? `${policy.pending ? "Pricing policy pending owner decision (OQ-047): " : "Pricing policy: "}${policy.method_in_use === "gross_margin" ? "gross margin, price = cost ÷ (1 − m)" : "markup, price = cost × (1 + m)"}, ${bands}.`
         : "Pricing policy: not loaded."}
       {" "}Quotes built here are internal and <strong>not binding</strong> until every blocker is cleared and an admin approves them. Nothing is sent to a buyer from this screen.
-    </p>
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Export quotation sections">
-      {(Object.keys(sections) as Kind[]).map((key) => <button key={key} type="button" aria-pressed={key === kind} className={key === kind ? "btn btn-ink" : "btn btn-line"} onClick={() => switchKind(key)}>{sections[key].label}</button>)}
-    </div>
+    </p>}
+    {area === "freight" && <TabBar label="Shipment freight sections" tabs={freightKinds} active={kind as typeof freightKinds[number]} onChange={switchKind} panelId="eq-panel" idPrefix="eq-tab"
+      names={{ provider: sections.provider.label, request: sections.request.label, freight: sections.freight.label }} />}
+    {area === "all" && <div className="flex flex-wrap gap-2" role="group" aria-label="Export quotation sections">
+      <button type="button" aria-pressed={checking} className={checking ? "btn btn-ink" : "btn btn-line"} onClick={() => setChecking(true)}>Order check</button>
+      {(Object.keys(sections) as Kind[]).map((key) => <button key={key} type="button" aria-pressed={!checking && key === kind} className={!checking && key === kind ? "btn btn-ink" : "btn btn-line"} onClick={() => switchKind(key)}>{sections[key].label}</button>)}
+    </div>}
+    {checking ? <OrderCheck /> : <div className="space-y-4" {...(area === "freight" && { id: "eq-panel", role: "tabpanel", "aria-labelledby": `eq-tab-${freightKinds.indexOf(kind as typeof freightKinds[number])}` })}>
     <p className="text-sm text-stone">{section.hint}</p>
     {actionFailure && <ErrorBox what="That action did not go through" failure={actionFailure} />}
 
@@ -327,11 +344,11 @@ export default function ExportQuotes() {
             <Field name="supplier_currency" label="Supplier currency" options={["USD", "PKR"]} def="USD" /><Field name="unit_price" label="Supplier unit price" type="number" step="any" />
             <Field name="moq" label="Supplier MOQ" type="number" /><Field name="supplier_valid_until" label="Supplier quote valid until" type="date" />
             <Field name="currency" label="Quote currency" options={["USD", "PKR"]} def="USD" />
-            <Field name="margin" label={`Profit % (allowed ${policy ? `${policy.band_in_use[0]}–${policy.band_in_use[1]}` : "7–12"})`} type="number" step="0.01" />
+            <Field name="margin" label={`Profit % (${policy?.small_band ? `small orders ${policy.small_band[0]}–${policy.small_band[1]}, large ${policy.band_in_use[0]}–${policy.band_in_use[1]}` : "see the policy above"})`} type="number" step="0.01" />
             <Field name="method" label="Method" required={false} options={[["", `Policy default (${policy ? policy.method_in_use.replace("_", " ") : "gross margin"})`], ["gross_margin", "Gross margin: cost ÷ (1 − m)"], ["markup", "Markup: cost × (1 + m)"]]} def="" />
             <Field name="missing_costs" label="Costs not known yet (one per line, they block approval)" type="textarea" required={false} span />
             <Field name="additional_charges" label="Extra charges (JSON list, e.g. insurance for CIF)" type="textarea" required={false} span />
-            <details className="sm:col-span-2"><summary className="cursor-pointer text-[13px] underline">Exchange rate (needed only when currencies differ)</summary>
+            <details className="sm:col-span-2"><summary className="cursor-pointer text-[13px] underline">Exchange rate (needed for USD quotes and when currencies differ)</summary>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
                 <Field name="fx_rate" label="PKR per 1 USD" type="number" step="any" required={false} /><Field name="fx_source" label="Rate source" required={false} />
                 <Field name="fx_observed" label="Observed on" type="date" required={false} /><Field name="fx_valid" label="Valid until" type="date" required={false} />
@@ -394,5 +411,6 @@ export default function ExportQuotes() {
         </div>}
       </div>
     </div>
+    </div>}
   </section>;
 }

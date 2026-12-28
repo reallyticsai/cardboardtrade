@@ -13,7 +13,7 @@ export function PageHead({ title, sub, children }: { title: string; sub?: React.
 }
 
 export function Panel({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <div className={`rounded-[8px] border border-line bg-paper ${className}`}>{children}</div>;
+  return <div className={`relative rounded-[8px] border border-line bg-paper ${className}`}>{children}</div>;
 }
 
 const tones: Record<string, string> = {

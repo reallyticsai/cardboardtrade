@@ -6,7 +6,8 @@ import DealConversation from "@/components/DealConversation";
 import BuyerQuoteCard from "@/components/BuyerQuoteCard";
 import ShipmentBookings from "@/components/console/ShipmentBookings";
 import BuyerPriceEvidence, { type BuyerPriceEvidenceItem } from "@/components/console/BuyerPriceEvidence";
-import { PageHead } from "@/components/console/ui";
+import { PageHead, Panel } from "@/components/console/ui";
+import { Breadcrumbs, ErrorState, Notice, StatusBadge, type LoadFailure } from "@/components/console/workspace";
 import { requireUser } from "@/lib/trade/auth";
 import { permits } from "@/lib/trade/roles";
 import { appointmentForm, type Deal, dealQuotes, formText, saveDeal, shareDocument, staffDeal, validDealId } from "@/lib/trade/deal-thread";
@@ -131,31 +132,41 @@ export default async function StaffConversationPage({ params, searchParams }: { 
   if (response?.status === 404) notFound();
   const deal = response?.ok ? await response.json() as Deal : null;
   const priceData = priceResponse?.ok ? await priceResponse.json() as { items: BuyerPriceEvidenceItem[]; approved_buyer_documents: { id: string; name: string; created_at: string }[] } : null;
+  const failure: LoadFailure | null = deal ? null : {
+    status: response?.status ?? 0,
+    kind: !response ? "unreachable" : response.status === 401 ? "signin" : response.status === 403 ? "forbidden" : "error",
+    detail: response ? "The server did not return this conversation." : "No answer from the server.",
+  };
   return <>
-    <Link className="mb-4 inline-block underline" href="/console/buyer-conversations">Back to buyer conversations</Link>
-    <PageHead title={id} sub={deal ? `${deal.company} · ${deal.state}` : undefined}>
+    <Breadcrumbs items={[{ label: "Conversations", href: "/console/buyer-conversations" }, { label: id }]} />
+    <PageHead title={id} sub={deal?.company}>
+      {deal && <StatusBadge status={deal.state} />}
       <Link className="btn btn-line" href="/console/admin/agents/buyer-matching">Open Buyer Match Assistant</Link>
       {user.role !== "supplier_manager" && <Link className="btn btn-line" href={`/console/admin/agents/buyer-rfq?rfq=${id}`}>Open RFQ Triage</Link>}
     </PageHead>
-    {query.error && <p role="alert" className="mb-3 text-red-800">{query.error.slice(0, 280)}</p>}
+    {query.error && <Notice tone="bad">{query.error.slice(0, 280)}</Notice>}
     {deal ? <>
-      {deal.assignees && <form action={assign.bind(null, id)} className="mb-4 flex flex-wrap items-end gap-2">
+      {deal.assignees && <Panel className="mb-5 p-4"><form action={assign.bind(null, id)} className="flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-sm">Assigned staff<select className="field" name="user_id" defaultValue={deal.staff_id ?? ""}>
           <option value="">Unassigned</option>{deal.assignees.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <button className="btn btn-line">Save assignment</button>
-      </form>}
-      {deal.can_publish_quote && <form action={publish.bind(null, id)} className="mb-4 flex flex-wrap items-end gap-2">
-        <label className="grid gap-1 text-sm">Approved export quote number<input type="number" name="export_id" className="field" min={1} required /></label>
-        <button className="btn btn-line">Publish quotation to buyer</button>
-      </form>}
-      {dealQuotes(deal).map((quote) => <div key={quote.reference} className="mb-4"><BuyerQuoteCard quote={quote} /></div>)}
-      {permits(user.role, "buyerWork") && <BuyerPriceEvidence items={priceData?.items ?? []}
+      </form></Panel>}
+      <div className="mb-5"><DealConversation deal={deal} isStaff message={message.bind(null, id)} appointment={appointment.bind(null, id)} cancel={cancel.bind(null, id)} /></div>
+      {permits(user.role, "buyerWork") && <BuyerPriceEvidence items={priceData?.items ?? []} loadFailed={!priceData}
         documents={priceData?.approved_buyer_documents ?? []}
         record={recordPriceEvidence.bind(null, id)} review={reviewPriceEvidence.bind(null, id)} />}
+      <section className="mb-5 grid gap-3" aria-label="Quotation to buyer">
+        <h2 className="text-lg font-medium">Quotation to buyer</h2>
+        {deal.can_publish_quote && <Panel className="p-4"><form action={publish.bind(null, id)} className="flex flex-wrap items-end gap-2">
+          <label className="grid gap-1 text-sm">Approved export quote number<input type="number" name="export_id" className="field" min={1} required /></label>
+          <button className="btn btn-line">Publish quotation to buyer</button>
+        </form></Panel>}
+        {dealQuotes(deal).map((quote) => <BuyerQuoteCard key={quote.reference} quote={quote} />)}
+        {!dealQuotes(deal).length && <p className="text-sm text-stone">No quotation has been published to the buyer yet.</p>}
+      </section>
       <ShipmentBookings deal={deal} book={bookShipment.bind(null, id)} update={publishDelivery.bind(null, id)} />
       <CustomerDelivery deal={deal} share={share.bind(null, id)} update={publishDelivery.bind(null, id)}
         review={permits(user.role, "buyerDocumentReview") ? reviewDocument.bind(null, id) : undefined} />
-      <DealConversation deal={deal} isStaff message={message.bind(null, id)} appointment={appointment.bind(null, id)} cancel={cancel.bind(null, id)} />
-    </> : <p role="alert">Could not load this conversation. Try again.</p>}
+    </> : <ErrorState what="This conversation" failure={failure!} />}
   </>;
 }

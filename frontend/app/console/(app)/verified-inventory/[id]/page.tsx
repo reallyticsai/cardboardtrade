@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHead, Panel, Td, Th, fmtDateTime } from "@/components/console/ui";
-import { Breadcrumbs, ErrorState, StatusBadge } from "@/components/console/workspace";
+import { Breadcrumbs, ErrorState, Notice, StatusBadge } from "@/components/console/workspace";
 import { Fact, Section } from "@/components/console/supplier-ui";
 import { requireUser } from "@/lib/trade/auth";
 import { cleanMessage, portalGet } from "@/lib/trade/supplier-workspace";
@@ -28,7 +28,7 @@ export default async function VerifiedLot({ params, searchParams }: {
     searchParams,
   ]);
   if (!result.ok && result.status === 404) notFound();
-  const crumbs = <Breadcrumbs items={[{ label: "Verified Virtual Inventory", href: "/console/verified-inventory" }, { label: `Lot ${id}` }]} />;
+  const crumbs = <Breadcrumbs items={[{ label: "Verified stock", href: "/console/verified-inventory" }, { label: `Lot ${id}` }]} />;
   if (!result.ok) return <>{crumbs}<ErrorState what="This stock lot" failure={result} retryHref={`/console/verified-inventory/${id}`} /></>;
   const d = result.data;
   if (d.record.kind !== "stock") notFound();
@@ -38,12 +38,12 @@ export default async function VerifiedLot({ params, searchParams }: {
     {crumbs}
     <PageHead title={d.record.title} sub={<>Supplier <Link className="underline" href={`/console/vendors/${d.vendor.id}`}>{d.vendor.name}</Link></>}>
       <StatusBadge status={d.verified ? "verified" : "unverified"} />
-      <Link className="btn btn-line !h-9 !px-3 text-sm text-ink" href={`/console/verification/${id}`}>Open in Verification Center</Link>
+      <Link className="btn btn-line !h-9 !px-3 text-sm text-ink" href={`/console/verification/${id}`}>Open in Verification</Link>
     </PageHead>
-    {!d.verified && <p role="status" className="mb-4 rounded-[8px] border border-[#f3cfb2] bg-[#fdf1e7] px-4 py-3 text-sm text-[#9a4a12]">This lot is not currently verified inventory. See the checks below for the reason.</p>}
-    {query.ok && <p role="status" className="mb-4 text-sm">{cleanMessage(query.ok)}</p>}
-    {query.err && <p role="alert" className="mb-4 text-sm text-red-800">{cleanMessage(query.err)}</p>}
-    <div className="grid gap-4 lg:grid-cols-2">
+    {!d.verified && <Notice tone="warn">This lot is not currently verified inventory. See the checks below for the reason.</Notice>}
+    {query.ok && <Notice tone="good">{cleanMessage(query.ok)}</Notice>}
+    {query.err && <Notice tone="bad">{cleanMessage(query.err)}</Notice>}
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Section title="Lot details">
         <dl>
           <Fact label="Availability">{String(p.availability ?? "")}</Fact><Fact label="Quantity">{String(p.quantity ?? "")}</Fact><Fact label="MOQ">{String(p.moq ?? "")}</Fact>

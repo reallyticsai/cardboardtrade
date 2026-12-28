@@ -22,7 +22,7 @@ try{
  await check('All four actual Admin dashboards, controls, category cards and honest statuses',async()=>{
   await page.goto(base+'/console/admin/agents');await page.getByRole('heading',{name:'AI Control Center',exact:true}).waitFor();
   for(const id of ['supplier-discovery','supplier-qualification','supplier-catalog','supplier-stock'])assert.equal(await page.locator(`[data-agent-id="${id}"]`).count(),1);
-  for(const [id,title,control] of [['supplier-discovery','Supplier Discovery','Run Now'],['supplier-qualification','Supplier Verification & Market Prices',null],['supplier-catalog','Supplier Catalog Intake',null],['supplier-stock','Supplier Stock Monitor','Run monitoring cycle']]){
+  for(const [id,title,control] of [['supplier-discovery','Supplier Discovery','Run Now'],['supplier-qualification','Supplier Qualification',null],['supplier-catalog','Catalog review',null],['supplier-stock','Stock monitoring','Run monitoring cycle']]){
    await page.goto(base+'/console/admin/agents');await page.locator(`[data-agent-id="${id}"]`).click();await page.getByRole('heading',{name:title,exact:true}).waitFor();
    assert.equal(await page.getByRole('heading',{name:'Dashboard preview',exact:true}).count(),0);if(control)await page.getByRole('button',{name:control,exact:true}).waitFor();
    if(id==='supplier-catalog')for(const t of ['Overview','Catalog Imports','Product Review','Supplier Catalog']){await page.getByRole('tab',{name:t,exact:true}).click();await page.getByRole('tabpanel',{name:t,exact:true}).waitFor();}
