@@ -12,6 +12,9 @@ x-backend: &backend
     STOCK_EMAIL_MODE: ${STOCK_EMAIL_MODE:-mock}
     CARDBOARD_DISABLE_PROVIDERS: ${CARDBOARD_DISABLE_PROVIDERS:-1}
     UVICORN_ACCESS_LOG: "0"
+    # Safe here because the backend has no published port: only the website can reach it and set this header.
+    CARDBOARD_TRUST_CLIENT_IP_HEADER: "1"
+    UPLOAD_REQUIRE_MALWARE_SCAN: ${UPLOAD_REQUIRE_MALWARE_SCAN:-false}
     DISCOVERY_ADMIN_ORIGINS: ${PUBLIC_ORIGIN:-http://localhost:3000}
     SUPPLIER_PUBLIC_URL: ${PUBLIC_ORIGIN:-http://localhost:3000}
     CARDBOARD_CORS_ORIGINS: ${PUBLIC_ORIGIN:-http://localhost:3000}
@@ -78,6 +81,8 @@ services:
       TRADE_DEPLOYMENT_ID: ${TRADE_DEPLOYMENT_ID}
       BACKEND_URL: http://api:8000
       SUPPLIER_PUBLIC_URL: ${PUBLIC_ORIGIN:-http://localhost:3000}
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
+      UPLOAD_REQUIRE_MALWARE_SCAN: ${UPLOAD_REQUIRE_MALWARE_SCAN:-false}
     volumes:
       - trade-data:/data
     ports:

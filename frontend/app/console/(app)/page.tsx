@@ -1,14 +1,17 @@
-import { locate } from "@/lib/trade/navigation";
+import { BadgeCheck, Boxes, ClipboardList, Factory, FileText, Inbox, PackageCheck, ReceiptText, Send, UserCheck, Waypoints } from "lucide-react";
 import Link from "next/link";
 import { requireUser } from "@/lib/trade/auth";
-import { loadDashboard } from "@/lib/trade/dashboard";
-import { BarList, ChartCard, StackedColumns } from "@/components/console/charts";
-import DataTable, { type Cell } from "@/components/console/DataTable";
+import { loadDashboard, type Dashboard } from "@/lib/trade/dashboard";
+import { locate } from "@/lib/trade/navigation";
+import { BarList } from "@/components/console/charts";
+import AlertBell from "@/components/console/dashboard/AlertBell";
+import Banner from "@/components/console/dashboard/Banner";
+import { Card, EmptyPicture, Unread } from "@/components/console/dashboard/Card";
+import LeadsChart from "@/components/console/dashboard/LeadsChart";
+import NumberCards, { type NumberCard } from "@/components/console/dashboard/NumberCards";
+import { LatestActivity, QuotesCard } from "@/components/console/dashboard/Sections";
+import { counted, fmtInt } from "@/components/console/ui";
 import { Notice } from "@/components/console/workspace";
-import { PageHead, Panel, fmtDateTime } from "@/components/console/ui";
-import KpiGrid from "@/components/console/dashboard/KpiGrid";
-import Funnel from "@/components/console/dashboard/Funnel";
-import { Alerts, EmailActivity, Executions, Head, InventoryOverview, MainCards, MoneyPanel, Providers, Tasks, VerifiedStock, Verification, type MainCard } from "@/components/console/dashboard/Sections";
 
 export const metadata = { title: "Overview" };
 
@@ -29,11 +32,37 @@ const roleHome = {
   ] },
 };
 
-/*
+const REPORT = "/console/reports";
+const LAHORE = { timeZone: "Asia/Karachi" } as const;
+const longDate = (at: Date) => at.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", ...LAHORE });
+const money2 = (minor: number) => (minor / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** New supplier and buyer leads per day, with the totals above the chart. */
+function NewLeads({ leads }: { leads: Dashboard["leadDays"] }) {
+  const sum = (values: number[] | null | undefined) => (values ? values.reduce((a, b) => a + b, 0) : null);
+  const supplier = sum(leads?.supplier), buyer = sum(leads?.buyer);
+  const week = leads?.supplier && leads.buyer ? (sum(leads.supplier.slice(-7)) ?? 0) + (sum(leads.buyer.slice(-7)) ?? 0) : null;
+  const tiles = [{ label: "Supplier leads", value: supplier, key: "bg-accent" }, { label: "Buyer leads", value: buyer, key: "bg-ink" }, { label: "Both, last 7 days", value: week }];
+  return (
+    <Card title="New leads" note="Last 60 days" href={`${REPORT}?tab=Suppliers#leads`} className="lg:col-span-2">
+      <ul className="mb-4 grid grid-cols-3 gap-2 sm:gap-4">
+        {tiles.map((t) => (
+          <li key={t.label} className="min-w-0 rounded-[10px] bg-bone/70 px-3 py-3 sm:px-4">
+            <p className="flex min-h-8 items-center text-[28px] font-bold leading-8 tracking-[-0.02em]">{t.value == null ? <Unread className="text-[13px] font-semibold leading-tight tracking-normal" /> : fmtInt(t.value)}</p>
+            <p className="mt-0.5 flex items-start gap-1.5 text-[13px] leading-[18px] text-stone">{t.key && <span aria-hidden className={`mt-2 h-0.5 w-3 shrink-0 rounded-full ${t.key}`} />}{t.label}</p>
+          </li>
+        ))}
+      </ul>
+      <LeadsChart leads={leads} />
+    </Card>
+  );
+}
+
+/**
  * Console home. Every number comes from lib/trade/dashboard.ts, which reads the shared database or an
- * existing backend summary. A read that fails shows an error, never zero. Demo records and controlled test records
- * ([TEST] prefix) are shown apart and labelled, never counted as genuine.
- * Admins see the full page; sales users see operational counts only (no review queues, quotations or provider data).
+ * existing backend summary. A read that fails says "Could not be read", never zero. Demo records and controlled test
+ * records ([TEST] prefix) are never counted as genuine.
+ * Admins see six numbers and two rows of cards; sales see their own six numbers and one row. Everything else is in /console/reports.
  */
 export default async function Overview({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const user = await requireUser();
@@ -42,104 +71,76 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   if (user.role === "supplier_manager" || user.role === "finance") {
     const home = roleHome[user.role];
     return <>
-      <PageHead title={home.title} sub="Choose where to work." />
+      <Banner title={home.title} sub={longDate(new Date())} />
       {denied && <Notice tone="bad">Your role does not have access to that page.</Notice>}
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {home.links.map((l) => <li key={l.href}><Link href={l.href} className="block h-full rounded-[8px] border border-line bg-paper px-5 py-4 hover:border-ink/30">
-          <span className="block text-base font-medium">{l.title}</span><span className="mt-1 block text-[13px] text-accent">{l.action}</span>
+      <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {home.links.map((l) => <li key={l.href}><Link href={l.href} className="block h-full rounded-[12px] border border-line bg-paper p-5 transition-colors hover:border-ink/30">
+          <span className="block text-base font-medium">{l.title}</span><span className="mt-1 block text-[13px] text-accent-deep">{l.action}</span>
         </Link></li>)}
       </ul>
     </>;
   }
   const dash = await loadDashboard(user.role);
+  const now = new Date(dash.generatedAt);
   const k = (key: string) => dash.kpis.find((x) => x.key === key);
   const count = (key: string) => { const v = k(key)?.value; return typeof v === "number" ? v : null; };
-  const card = (key: string, label: string): MainCard => ({ label, value: count(key), href: k(key)?.href });
-  const cards: MainCard[] = admin
-    ? [card("tasks", "Waiting for review"), card("verified", "Verified suppliers"), card("lots", "Verified lots"), card("buyers-qualified", "Qualified buyers"), { ...card("quotes", "Quotations"), href: "/console/quotations" }, { label: "Unpaid invoices", value: dash.money?.unpaid ?? null, href: "/console/finance" }]
-    : [card("records", "Supplier records"), card("buyers-qualified", "Qualified buyers"), card("enquiries", "Enquiries"), card("match-jobs", "Matching jobs"), card("sendouts", "Sendouts sent"), { label: "Reported stock lots", value: dash.inventory.legacyReported, href: "/console/inventory" }];
+  const waiting = dash.tasks.items.length, suppliers = count("records"), pieces = dash.inventory.verifiedPieces;
+  const realBuyers = k("buyers-qualified")?.sub?.replace(/^(\d+) genuine buyer records$/, "Of $1 real buyers");
+  const owed = dash.money?.currencies.filter((c) => c.outstanding > 0) ?? [];
+  const cards: NumberCard[] = admin ? [
+    { label: "Waiting for review", value: count("tasks"), icon: ClipboardList, href: `${REPORT}?tab=Activity#tasks`, context: waiting ? `In ${counted(waiting, "queues")}` : "All queues are empty" },
+    { label: "Verified suppliers", value: count("verified"), icon: BadgeCheck, href: k("verified")?.href ?? "/console/verification", context: suppliers == null ? null : `Of ${counted(suppliers, "suppliers")}` },
+    { label: "Verified lots", value: count("lots"), icon: PackageCheck, href: "/console/verified-inventory", context: pieces == null ? null : counted(pieces, "pieces") },
+    { label: "Qualified buyers", value: count("buyers-qualified"), icon: UserCheck, href: k("buyers-qualified")?.href ?? "/console/buyers", context: realBuyers },
+    { label: "Quotations", value: count("quotes"), icon: FileText, href: "/console/quotations", context: dash.quotes?.byStatus ? `${fmtInt(dash.quotes.byStatus["Approved"] ?? 0)} approved` : null },
+    { label: "Unpaid invoices", value: dash.money?.unpaid ?? null, icon: ReceiptText, href: "/console/finance", context: !dash.money?.currencies.length ? "No invoices yet" : !owed.length ? "All paid" : owed.length > 1 ? `In ${owed.length} currencies` : `${owed[0].currency} ${money2(owed[0].outstanding)} due` },
+  ] : [
+    { label: "Supplier records", value: suppliers, icon: Factory, href: "/console/vendors", context: k("records")?.sub },
+    { label: "Qualified buyers", value: count("buyers-qualified"), icon: UserCheck, href: k("buyers-qualified")?.href ?? "/console/buyers", context: realBuyers },
+    { label: "Enquiries", value: count("enquiries"), icon: Inbox, href: "/console/enquiries", context: k("enquiries")?.sub },
+    { label: "Matching jobs", value: count("match-jobs"), icon: Waypoints, href: "/console/admin/agents/buyer-matching", context: k("match-jobs")?.sub },
+    { label: "Sendouts sent", value: count("sendouts"), icon: Send, href: "/console/sendouts", context: "All time" },
+    { label: "Reported stock lots", value: dash.inventory.legacyReported, icon: Boxes, href: "/console/inventory", context: "From supplier lists" },
+  ];
 
-  const activity: Record<string, Cell>[] = dash.activity.map((a) => ({
-    when: { text: fmtDateTime(a.at), sort: a.at.includes("T") ? a.at : a.at.replace(" ", "T") + "Z" },
-    what: { text: a.text, href: a.href && (admin || locate(user.role, a.href.split("?")[0], new URLSearchParams(a.href.split("?")[1]))) ? a.href : undefined },
-    source: a.source,
-  }));
-  const n = (value: number | null, bad = false): Cell => (value == null ? { text: "Could not be read", sort: -1, bad: true } : { text: value.toLocaleString("en-US"), sort: value, bad: bad && value > 0 });
-  const runs: Record<string, Cell>[] = (dash.executions ?? []).map((r) => ({
-    agent: { text: r.agent, href: r.href, note: r.what },
-    day: n(r.last24), week: n(r.last7), total: n(r.total), failed: n(r.failed, true),
-    last: { text: r.last ? fmtDateTime(r.last) : r.total == null ? "Could not be read" : "never", sort: r.last ?? "" },
-  }));
-  const unread = <p className="text-sm text-[#a12d16]" role="alert">This could not be read. It is not zero.</p>;
-
-  const queues = dash.tasks.items.map((t) => ({ label: t.label, value: t.count, href: t.href, hint: `Counted in ${t.unit}. Source: ${t.source}` }));
-  const countries = (dash.buyerCountries ?? []).map((c) => ({ label: c.label, value: c.value, href: "/console/admin/agents/buyer-discovery" }));
-  const weeks = dash.runWeeks ?? [];
-  const progress = dash.supplierFunnel.map((s) => ({ label: `${s.label} (${s.unit})`, value: s.value, href: s.href, hint: `Source: ${s.source}` }));
-  const buyerProgress = <Funnel id="buyer" title="Buyer progress" intro="Genuine records in the Gulf, UK, USA and EU only. Demo buyers are not counted. Read it as a checklist, not a conversion rate." stages={dash.buyerFunnel} />;
+  const mayOpen = (href: string) => admin || locate(user.role, href.split("?")[0], new URLSearchParams(href.split("?")[1])) != null;
+  const latest = dash.activity.slice(0, 5).map((a) => ({ ...a, href: a.href && mayOpen(a.href) ? a.href : undefined }));
+  const activity = <LatestActivity rows={latest} href={`${REPORT}?tab=Activity#activity`} />;
+  // Queues that could not be read always stay in the list; the longest of the others fill the rest.
+  const unread = dash.tasks.items.filter((t) => t.count == null), readable = dash.tasks.items.filter((t) => t.count != null);
+  const queues = [...readable.slice(0, Math.max(0, 7 - unread.length)), ...unread].map((t) => ({ label: t.label.replace(/ waiting for .*$/, ""), value: t.count, href: t.href, unit: t.unit }));
+  const countries = (dash.buyerCountries ?? []).filter((c) => c.label !== "Other countries").slice(0, 5);
+  const allBuyerLeads = dash.buyerCountries?.reduce((a, c) => a + c.value, 0);
 
   return (
     <>
-      <PageHead title={`Good day, ${user.name.split(" ")[0]}`} sub={<>Suppliers, stock, buyers and quotations as of {fmtDateTime(dash.generatedAt)}.</>}>
-        {admin && <Link href="/console/admin/agents" className="btn btn-ink">Open AI Control Center</Link>}
-      </PageHead>
+      <Banner title={`Good day, ${user.name.split(" ")[0]}`} sub={<>{longDate(now)}<span className="hidden sm:inline"> · </span><span className="block sm:inline">Updated {now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...LAHORE })}</span></>}>
+        {(admin || dash.alerts.length > 0) && <AlertBell alerts={dash.alerts} />}
+      </Banner>
       {denied && <Notice tone="warn">Your role does not have access to that page.</Notice>}
 
-      <MainCards cards={cards} />
+      <NumberCards cards={cards} />
 
-      {(admin || dash.problems.length > 0) && <div className="mb-6"><Alerts alerts={dash.alerts} /></div>}
-
-      {admin && <div className="mb-6 grid gap-6 lg:grid-cols-2">
-        <div id="tasks" className="grid min-w-0 scroll-mt-4">
-          <ChartCard title="Work waiting by queue" note="Each queue is counted in its own unit. Select a bar to open it." source="review queues in the database and the RFQ and matching summaries" columns={["Queue", "Waiting"]} rows={queues.map((q) => [q.label, q.value])}>
-            <BarList bars={queues} empty="Nothing is waiting for an admin." />
-          </ChartCard>
+      {admin ? <>
+        <div className="mb-6 grid gap-6 lg:grid-cols-3">
+          <NewLeads leads={dash.leadDays} />
+          <Card title="Waiting for review" note={dash.tasks.items.length > queues.length ? "The longest queues" : undefined} href={`${REPORT}?tab=Activity#tasks`}>
+            {queues.length ? <BarList bars={queues} total={dash.tasks.unreadable ? null : dash.tasks.total} /> : <EmptyPicture>Nothing is waiting for review.</EmptyPicture>}
+          </Card>
         </div>
-        <ChartCard title="Buyer leads by country" note="The eight biggest countries. Controlled test records are left out." source="buyer_discovery_leads" columns={["Country", "Leads"]} rows={countries.map((c) => [c.label, c.value])}>
-          {dash.buyerCountries == null ? unread : <BarList bars={countries} empty="No buyer leads have been found yet." />}
-        </ChartCard>
-        <ChartCard title="Agent runs over time" note="Supplier discovery, buyer discovery and supplier qualification, last 8 weeks. Not failed includes runs still in progress." source="discovery_jobs, buyer_discovery_jobs, qualification_jobs" columns={["Week starting", "Not failed", "Failed"]} rows={weeks.map((w) => [w.label, w.completed, w.failed])}>
-          {dash.runWeeks == null ? unread : <StackedColumns label="Agent runs per week" series={["Not failed", "Failed"]} columns={weeks.map((w) => ({ label: w.label, values: [w.completed, w.failed] }))} />}
-        </ChartCard>
-        <ChartCard title="Supplier progress" note="Each line counts its own kind of record. It is not a conversion rate." source="discovery_leads, qualification_jobs, vendors and the supplier portal summary" columns={["Step", "Count"]} rows={progress.map((p) => [p.label, p.value])}>
-          <BarList bars={progress} />
-        </ChartCard>
-      </div>}
-
-      {admin && dash.quotes ? <div className="mb-6 grid gap-6 lg:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-6"><MoneyPanel q={dash.quotes} money={dash.money} /><VerifiedStock inv={dash.inventory} /></div>
-        {buyerProgress}
-      </div> : <div className="mb-6">{buyerProgress}</div>}
-
-      <Panel className="mb-6 min-w-0">
-        <Head title="Recent activity" sub="The latest 50 job and audit records, newest first." />
-        <DataTable label="Recent activity" filterKey="source" columns={[{ key: "when", label: "When" }, { key: "what", label: "What", wrap: true }, { key: "source", label: "Source" }]} rows={activity}
-          empty="No activity recorded yet. Runs, reviews and enquiries appear here as they happen." />
-      </Panel>
-
-      {admin && <div id="executions" className="mb-6 scroll-mt-4">
-        <Panel className="min-w-0">
-          <Head title="Agent runs" sub="Counted from each agent's own job table. Agents that run only when asked show zero until someone starts them." />
-          <DataTable label="Agent runs" columns={[{ key: "agent", label: "Agent" }, { key: "day", label: "24 hours", numeric: true }, { key: "week", label: "7 days", numeric: true }, { key: "total", label: "All time", numeric: true }, { key: "failed", label: "Failed", numeric: true }, { key: "last", label: "Last run" }]} rows={runs} />
-        </Panel>
-      </div>}
-
-      <details className="min-w-0">
-        <summary className="cursor-pointer rounded-[8px] border border-line bg-paper px-4 py-3 text-base font-medium">All numbers and system details</summary>
-        <div className="mt-6 grid gap-6">
-          <KpiGrid kpis={dash.kpis} />
-          {admin && <div className="grid items-start gap-6 lg:grid-cols-2">
-            <Tasks tasks={dash.tasks} />
-            <Funnel id="supplier" title="Supplier onboarding" intro="How far suppliers have got. Each line counts its own kind of record, so read it as a checklist, not a conversion rate." stages={dash.supplierFunnel} />
-            {dash.verification && <Verification v={dash.verification} />}
-            <InventoryOverview inv={dash.inventory} admin />
-          </div>}
-          {!admin && <InventoryOverview inv={dash.inventory} admin={false} />}
-          {admin && dash.executions && <Executions rows={dash.executions} />}
-          {admin && dash.email && <EmailActivity email={dash.email} />}
-          {admin && dash.providers && <Providers data={dash.providers} />}
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Card title="Buyer leads by country" note="Top 5" href={`${REPORT}?tab=Buyers`}>
+            {dash.buyerCountries == null ? <p className="text-sm"><Unread /></p> : countries.length ? <BarList bars={countries.map((c) => ({ ...c, unit: "leads" }))} total={allBuyerLeads} /> : <EmptyPicture>No buyer leads yet.</EmptyPicture>}
+          </Card>
+          {dash.quotes && <QuotesCard q={dash.quotes} money={dash.money} href={`${REPORT}?tab=Buyers#money`} />}
+          {activity}
         </div>
-      </details>
+      </> : <div className="grid gap-6 lg:grid-cols-2">
+        <Card title="Buyer progress" href={`${REPORT}?tab=Buyers`}>
+          <BarList bars={dash.buyerFunnel.map((s) => ({ label: s.label, value: s.value, href: s.href, unit: s.unit }))} />
+        </Card>
+        {activity}
+      </div>}
     </>
   );
 }

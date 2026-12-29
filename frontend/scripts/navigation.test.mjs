@@ -15,6 +15,7 @@ const GUARD = {
   "/console/admin/agents/supplier-catalog": "admin", "/console/admin/agents/supplier-stock": "admin", "/console/freight": "admin", "/console/freight/rates": "admin",
   "/console/freight/order-check": "admin", "/console/freight/shipments": "admin", "/console/admin/pricing": "admin", "/console/product-margins": "supplierReview",
   "/console/quotations": "admin", "/console/finance": "finance", "/console/admin/agents": "admin", "/console/admin/email-operations": "admin", "/console/admin/users": "admin",
+  "/console/reports": "buyerWork",
 };
 
 test("no role is shown a page its guard refuses", () => {
@@ -36,7 +37,7 @@ test("each role gets its sections", () => {
 
 test("detail pages and old addresses open the right tab", () => {
   for (const [url, want] of [
-    ["/console", "dashboard/overview"], ["/console/vendors/12/management", "suppliers/directory"], ["/console/verification/9", "suppliers/verification"],
+    ["/console", "dashboard/overview"], ["/console/reports", "dashboard/reports"], ["/console/reports?tab=Buyers", "dashboard/reports"], ["/console/vendors/12/management", "suppliers/directory"], ["/console/verification/9", "suppliers/verification"],
     ["/console/verification/suppliers", "suppliers/access"], ["/console/verification?kind=product", "inventory/approvals"], ["/console/verification?kind=stock", "suppliers/verification"],
     ["/console/inventory?view=catalog", "inventory/catalog"], ["/console/inventory?view=specs", "inventory/lots"], ["/console/sendouts/3/compose", "buyers/sendouts"],
     ["/console/admin/agents/buyer-discovery", "ai/agents"], ["/console/admin/agents/buyer-discovery?tab=Export%20Quotations", "finance/quotations"],
@@ -44,4 +45,7 @@ test("detail pages and old addresses open the right tab", () => {
   ]) assert.equal(at("admin", url), want, url);
   assert.equal(at("supplier_manager", "/console/verification?kind=product"), "suppliers/verification");
   assert.equal(at("sales", "/console/admin/users"), null);
+  assert.equal(at("sales", "/console/reports"), "dashboard/reports");
+  assert.equal(at("supplier_manager", "/console/reports"), null);
+  assert.equal(at("finance", "/console/reports"), null);
 });

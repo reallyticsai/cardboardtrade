@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { loadJson, type Loaded } from "./load";
+import { readNotice, sealNotice } from "./notice";
 import { portal } from "./supplier-portal";
 import { supplierOnboarding } from "./supplier-onboarding";
 
@@ -34,9 +35,10 @@ export async function attempt(request: Promise<Response>): Promise<Outcome> {
 /** Redirect back to a page with a success or error message in the URL. */
 export function finish(path: string, outcome: Outcome, okMessage: string, extra: Record<string, string> = {}): never {
   const query = new URLSearchParams(extra);
-  if (outcome.ok) query.set("ok", okMessage); else query.set("err", outcome.detail);
+  if (outcome.ok) query.set("ok", sealNotice(okMessage)); else query.set("err", sealNotice(outcome.detail));
   redirect(`${path}${path.includes("?") ? "&" : "?"}${query}`);
 }
 
-export const cleanMessage = (value: unknown) => (typeof value === "string" ? value.slice(0, 300) : "");
+/** The message from a page link, only if this server wrote it (see notice.ts). */
+export const cleanMessage = (value: unknown, fallback?: string) => readNotice(value, fallback) ?? "";
 export const toInt = (value: unknown, min = 1, max = 100000) => Math.min(max, Math.max(min, Number.parseInt(String(value ?? ""), 10) || min));

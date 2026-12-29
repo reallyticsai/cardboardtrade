@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/trade/auth";
+import { readNotice, sealNotice } from "@/lib/trade/notice";
 import type { SupplierChecklist } from "@/lib/trade/supplier-checklist";
 import { portal } from "@/lib/trade/supplier-portal";
 import { PageHead, Panel } from "@/components/console/ui";
@@ -37,7 +38,7 @@ async function mutate(id: string, form: FormData) {
   } else if (action === "meeting") {
     const starts = form.get("starts_at");
     if (typeof starts !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(starts)) {
-      redirect(`/console/vendors/${id}/management?error=1&msg=Choose+a+meeting+date+and+time.`);
+      redirect(`/console/vendors/${id}/management?error=1&msg=${encodeURIComponent(sealNotice("Choose a meeting date and time."))}`);
     }
     path = base + "/onboarding/meeting";
     body = { starts_at: `${starts}:00+05:00`, link: form.get("link"), note: form.get("note") };
@@ -58,7 +59,7 @@ async function mutate(id: string, form: FormData) {
   if (response?.ok) redirect(`/console/vendors/${id}/management?saved=1`);
   const detail: unknown = await response?.json().then((body) => body.detail).catch(() => undefined);
   const query = new URLSearchParams({ error: "1" });
-  if (typeof detail === "string") query.set("msg", detail.slice(0, 200));
+  if (typeof detail === "string") query.set("msg", sealNotice(detail.slice(0, 200)));
   redirect(`/console/vendors/${id}/management?${query}`);
 }
 
@@ -89,7 +90,7 @@ export default async function VendorManagement({ params, searchParams }: { param
     <Breadcrumbs items={[{ label: "Suppliers", href: "/console/vendors" }, { label: vendor.name, href: `/console/vendors/${id}` }, { label: "Supplier management" }]} />
     <PageHead title={vendor.name} sub="Supplier account, submissions and verification history" />
     {saved && <Notice tone="good">Action saved.</Notice>}
-    {error && <Notice tone="bad">{msg ?? "The action could not be completed. Check the supplier record and try again."}</Notice>}
+    {error && <Notice tone="bad">{readNotice(msg) ?? "The action could not be completed. Check the supplier record and try again."}</Notice>}
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Panel className="min-w-0 p-5"><h2 className="mb-3 text-[15px] font-medium">Supplier account</h2>
         {profile ? <>

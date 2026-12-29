@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import type { SupplierChecklist } from "@/lib/trade/supplier-checklist";
+import { readNotice, sealNotice } from "@/lib/trade/notice";
 import { portal, supplierCookie } from "@/lib/trade/supplier-portal";
 
 export const metadata = { title: "Private workspace | Cardboard Package", referrer: "no-referrer", robots: { index: false, follow: false } };
@@ -39,7 +40,7 @@ async function authenticate(section: keyof typeof authPages, form: FormData) {
   const response = await portal(`/${section}`, body, "public").catch(() => null);
   if (!response?.ok) {
     const token = String(body.token ?? "");
-    const query = new URLSearchParams({ error: "1", msg: await detailOf(response) });
+    const query = new URLSearchParams({ error: "1", msg: sealNotice(await detailOf(response)) });
     if (/^[A-Za-z0-9_-]{43}$/.test(token)) query.set("token", token);
     redirect(`/supplier/${section}?${query}`);
   }
@@ -79,7 +80,7 @@ async function submit(section: string, form: FormData) {
   const response = await portal(endpoint, body).catch(() => null);
   if (response?.ok) redirect(`/supplier/${section}?saved=1`);
   if (response?.status === 401) redirect("/login?account=supplier");
-  const query = new URLSearchParams({ error: "1", msg: await detailOf(response) });
+  const query = new URLSearchParams({ error: "1", msg: sealNotice(await detailOf(response)) });
   if (typeof editing === "string" && /^\d{1,12}$/.test(editing)) query.set("edit", editing);
   redirect(`/supplier/${section}?${query}`);
 }
@@ -93,7 +94,7 @@ async function withdrawStock(form: FormData) {
   }).catch(() => null);
   if (response?.status === 401) redirect("/login?account=supplier");
   if (response?.ok) redirect("/supplier/inventory?withdrawn=1");
-  redirect(`/supplier/inventory?${new URLSearchParams({ error: "1", msg: await detailOf(response) })}`);
+  redirect(`/supplier/inventory?${new URLSearchParams({ error: "1", msg: sealNotice(await detailOf(response)) })}`);
 }
 
 async function sendChecklist() {
@@ -101,7 +102,7 @@ async function sendChecklist() {
   const response = await portal("/onboarding/submit", {}).catch(() => null);
   if (response?.status === 401) redirect("/login?account=supplier");
   if (response?.ok) redirect("/supplier/documents?submitted=1");
-  redirect(`/supplier/documents?${new URLSearchParams({ error: "1", msg: await detailOf(response) })}`);
+  redirect(`/supplier/documents?${new URLSearchParams({ error: "1", msg: sealNotice(await detailOf(response)) })}`);
 }
 
 const productFamilies = ["Corrugated cartons / RSC", "Mailer boxes", "Folding cartons", "Duplex board boxes", "Die-cut boxes", "Trays and dividers", "Other"];
@@ -128,7 +129,7 @@ export default async function SupplierPage({ params, searchParams }: {
     return <main className="wrap max-w-xl py-12">
       <Link href="/" className="underline">Cardboard Package</Link>
       <h1 className="my-6 font-display text-3xl font-semibold">{authPages[auth]}</h1>
-      {query.error && <p role="alert" className="mb-4 text-red-800">{query.msg ? query.msg.slice(0, 200) : "The request could not be completed."} Check your details or ask for a new link.</p>}
+      {query.error && <p role="alert" className="mb-4 text-red-800">{readNotice(query.msg, "The request could not be completed.") ?? "The request could not be completed."} Check your details or ask for a new link.</p>}
       {query.sent && <p role="status" className="mb-4">If the email is registered, a reset link will be sent.</p>}
       <form action={authenticate.bind(null, auth)} className="grid gap-4 rounded-lg border border-line bg-paper p-6">
           {needsToken ? <input type="hidden" name="token" value={token} /> : <label>Email<input name="email" type="email" className={input} required maxLength={254} autoComplete="username" /></label>}
@@ -202,7 +203,7 @@ export default async function SupplierPage({ params, searchParams }: {
         <h2 className="font-semibold">Feedback from our review team</h2>
         {feedback.length === 0 ? <p className="mt-1 text-sm text-stone">Nothing needs your attention.</p> : <ul className="mt-2 grid gap-2">{feedback.map((row) => <li key={row.id} className="text-sm"><b className="font-medium">{row.payload.title}</b> ({row.kind}): {row.decision}. <span className="whitespace-pre-wrap">{row.reason}</span> <Link className="underline" href={`/supplier/${Object.entries(kinds).find(([, k]) => k === row.kind)?.[0] ?? "dashboard"}`}>Open</Link></li>)}</ul>}
       </div>}
-      {query.error && <p role="alert" className="mt-3 text-red-800">Not saved. {query.msg ? query.msg.slice(0, 200) : "Check the required fields and file limits."}</p>}
+      {query.error && <p role="alert" className="mt-3 text-red-800">Not saved. {readNotice(query.msg, "Check the required fields and file limits.") ?? "Check the required fields and file limits."}</p>}
       {query.saved && <p role="status" className="mt-3">Submission saved.</p>}
       {query.submitted && <p role="status" className="mt-3">Sent to the admin review team.</p>}
       {query.withdrawn && <p role="status" className="mt-3">Stock withdrawn from availability.</p>}

@@ -74,7 +74,7 @@ export default async function VerificationItem({ params, searchParams }: { param
       <StatusBadge status={r.status === "pending" ? "pending review" : r.status} />
       {r.kind === "stock" && <StatusBadge status={d.verified ? "verified" : "unverified"} title="Whether this lot currently counts as verified virtual inventory" />}
     </PageHead>
-    <Flash ok={f.ok ? cleanMessage(f.ok) : undefined} err={f.err ? cleanMessage(f.err) : undefined} />
+    <Flash ok={f.ok ? cleanMessage(f.ok, "Saved.") : undefined} err={f.err ? cleanMessage(f.err) : undefined} />
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
       <div className="grid min-w-0 grid-cols-1 content-start gap-4">
         <Section title="Submitted evidence" note="The latest version from the supplier. Earlier versions are listed below.">

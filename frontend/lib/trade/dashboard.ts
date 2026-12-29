@@ -1,6 +1,6 @@
 import "server-only";
 /*
- * Data for the console home (/console). Server only, read only.
+ * Data for the console home (/console) and the full report (/console/reports). Server only, read only.
  *
  * Every number comes from one of two places and nowhere else:
  *   1. a read-only SQL query on the shared database (db() from ./db), or
@@ -44,6 +44,8 @@ export type Problem = { what: string; detail: string };
 /** Amounts are in minor units (cents or paisa). Each currency is its own row; they are never added together. */
 export type Money = { unpaid: number; currencies: { currency: string; invoiced: number; received: number; outstanding: number }[] };
 export type RunWeek = { label: string; completed: number; failed: number };
+/** New leads per calendar day in Pakistan, oldest first, controlled test records left out. A null list means that table could not be read. */
+export type LeadDays = { days: string[]; supplier: number[] | null; buyer: number[] | null };
 
 export type Dashboard = {
   role: Role; generatedAt: string; problems: Problem[];
@@ -59,7 +61,7 @@ export type Dashboard = {
   tasks: { items: Task[]; total: Num; unreadable: number };
   executions: Execution[] | null; activity: Activity[]; alerts: Alert[];
   /** null means "could not be read" (or not shown to this role). */
-  money: Money | null; buyerCountries: { label: string; value: number }[] | null; runWeeks: RunWeek[] | null;
+  money: Money | null; buyerCountries: { label: string; value: number }[] | null; runWeeks: RunWeek[] | null; leadDays: LeadDays | null;
   providers: { backend: { reachable: boolean; status: number } | null; rows: ProviderRow[] } | null;
 };
 
@@ -202,6 +204,22 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
     const ranked = [...byCountry.values()].sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
     const rest = ranked.slice(8).reduce((a, r) => a + r.value, 0);
     buyerCountries = rest ? [...ranked.slice(0, 8), { label: "Other countries", value: rest }] : ranked;
+  }
+
+  // ---- chart: new supplier and buyer leads per day in Pakistan (UTC+5, no summer time), today and the 59 days before it ----
+  let leadDays: LeadDays | null = null;
+  if (admin) {
+    const day = 24 * 3600 * 1000, today = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+    const first = Date.parse(today) - 59 * day, localDay = "coalesce(date(discovered_at,'+5 hours'),substr(discovered_at,1,10))";
+    const days = Array.from({ length: 60 }, (_, i) => new Date(first + i * day).toISOString().slice(0, 10));
+    const perDay = (what: string, table: string): number[] | null => {
+      const rows = safe(what, () => d.prepare(`SELECT ${localDay} day, count(*) n FROM ${table}
+        WHERE NOT ${testSql("company")} AND ${localDay} >= ? GROUP BY 1`).all(days[0]) as { day: string; n: number }[]);
+      if (!rows) return null;
+      const found = new Map(rows.map((r) => [r.day, r.n]));
+      return days.map((x) => found.get(x) ?? 0);
+    };
+    leadDays = { days, supplier: perDay("New supplier leads per day", "discovery_leads"), buyer: perDay("New buyer leads per day", "buyer_discovery_leads") };
   }
 
   // ---- chart: agent runs per calendar week (Monday start, UTC), last 8 weeks ----
@@ -378,11 +396,11 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
   add({ group: "Quotes and operations", key: "quotes", label: "Quotations", value: quotesTotal, href: "/console/quotations", adminOnly: true,
     sub: quoteStatus && quotesTotal ? Object.entries(quoteStatus).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(", ") : undefined,
     why: "No sales quotation has been prepared. A quotation needs verified stock, an approved freight rate and a reviewed buyer.", next: { label: "Open quotations", href: "/console/quotations" } });
-  add({ group: "Quotes and operations", key: "tasks", label: "Pending admin approvals", value: null, href: "#tasks", adminOnly: true }); // filled below
-  add({ group: "Quotes and operations", key: "failed-jobs", label: "Failed agent runs", value: failedJobsTotal, href: "#executions", adminOnly: true,
-    sub: "All time, from the job tables", why: "No agent run has failed.", next: { label: "Open AI Control Center", href: "/console/admin/agents" } });
+  add({ group: "Quotes and operations", key: "tasks", label: "Pending admin approvals", value: null, href: "/console/reports?tab=Activity#tasks", adminOnly: true }); // filled below
+  add({ group: "Quotes and operations", key: "failed-jobs", label: "Failed agent runs", value: failedJobsTotal, href: "/console/reports?tab=Agents#executions", adminOnly: true,
+    sub: "All time", why: "No agent run has failed.", next: { label: "Open AI Control Center", href: "/console/admin/agents" } });
   if (testTotal) add({ group: "Quotes and operations", key: "test-records", label: "Controlled test records", value: testTotal, demo: true, href: testParts[0].href,
-    sub: testParts.filter((x) => x.n).map((x) => `${x.n} ${x.label}`).join(", ") });
+    sub: testParts.filter((x) => x.n).map((x) => `${x.n} ${x.n === 1 ? x.label.replace(/ies$/, "y").replace(/s$/, "") : x.label}`).join(", ") });
   add({ group: "Quotes and operations", key: "sendouts", label: "Sendouts sent", value: sentSendouts, href: "/console/sendouts",
     why: "No sendout has been sent. Sendouts use legacy stock lists.", next: { label: "Open sendouts", href: "/console/sendouts/new" } });
 
@@ -500,6 +518,6 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
       uploads, uploadsTotal,
     },
     quotes, email, tasks: { items: tasks.filter((x) => x.count == null || x.count > 0).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)), total: tasksTotal, unreadable },
-    executions, activity: recent, alerts: uniqueAlerts, providers, money, buyerCountries, runWeeks,
+    executions, activity: recent, alerts: uniqueAlerts, providers, money, buyerCountries, runWeeks, leadDays,
   };
 }

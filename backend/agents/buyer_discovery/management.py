@@ -91,5 +91,6 @@ def attach(router, admin):
         with connection() as c: return {'items':[dict(r) for r in c.execute('SELECT * FROM buyer_discovery_activity ORDER BY id DESC LIMIT 100')]}
 
     @router.get('/buyers')
-    def buyers():
-        with connection() as c: return {'items':[dict(r) for r in c.execute('SELECT id,name FROM buyers ORDER BY name')]}
+    def buyers(user=Depends(admin)):
+        # Sales staff see only the buyers they manage.
+        with connection() as c: return {'items':[dict(r) for r in c.execute('SELECT id,name FROM buyers WHERE ? OR am_user_id=? ORDER BY name',(user['role']=='admin',user['id']))]}

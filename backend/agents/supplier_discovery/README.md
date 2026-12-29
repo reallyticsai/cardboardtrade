@@ -1,7 +1,7 @@
 # Supplier Discovery
 
 > Finds new Pakistani packaging suppliers on the web and saves them as unverified leads for an admin to review. It also holds the shared database and login code used by the whole backend.
-> Last verified against code: 2026-12-03
+> Last verified against code: 2026-12-29
 
 ## What it does
 An admin starts a research job (or turns on a repeating schedule). The job searches the web through DuckDuckGo (using the SerpApi service), visits permitted supplier websites, reads company details from the pages, and saves each find as a "lead" with status "Pending Review". Nothing is trusted until a human reviews it. Leads are never invented: if a page has no proof, it is skipped.
@@ -117,7 +117,11 @@ Related open questions: OQ-001, OQ-002, OQ-010, OQ-017 (#10), OQ-022, in [docs/O
 
 ## Security notes (2026-12-01)
 - Console sessions are looked up through `core/auth.py` (`session_user`). The database holds sha256(cookie), so old plaintext session rows no longer match and users sign in again. The role rule of this API is unchanged.
-- Supplier sign-in and password-reset limits (`portal.py`) and the new per-visitor limit on `POST /supplier-onboarding/applications` (10 per hour per visitor, table `supplier_application_visitors`, created on first use) use `core.auth.client_ip`. That uses the `x-cardboard-client-ip` header only when `CARDBOARD_TRUST_CLIENT_IP_HEADER=1`; otherwise the caller address, as before. The per-email supplier login limit (8 per 15 minutes) was left as it is (owner decision).
+- Supplier sign-in and password-reset limits (`portal.py`) and the new per-visitor limit on `POST /supplier-onboarding/applications` (10 per hour per visitor, table `supplier_application_visitors`, created on first use) use `core.auth.client_ip`. That uses the `x-cardboard-client-ip` header only when `CARDBOARD_TRUST_CLIENT_IP_HEADER=1`; otherwise the caller address, as before. The per-email supplier login limit is 8 per 15 minutes.
+- 2026-12-29: with a trusted visitor address, that limit counts per email and visitor, so a stranger cannot lock a supplier out. Without it, visitors share a limit of 600 sign-ins per 15 minutes and 200 resets per hour. Old limit rows and expired sessions are deleted at sign-in.
+- The password-reset email is sent after the answer, so the response time does not show whether an account exists.
+- A supplier can save at most 300 changes per hour, and cannot change a message written by an admin.
+- Password rules are in [core/context/access-and-limits.md](../../core/context/access-and-limits.md).
 
 ## Supplier invitations and portal identity (2026-12-02)
 - Who can be invited (D-007): `portal.invite_blockers()` decides this. Both invite endpoints use it, and so do the preview and the eligible list in `workspace.py`. The supplier must be approved by an admin (an approved application, or vendor status `active`). There must also be evidence it is in Pakistan: an approved application, a linked discovery lead, or a supplier country. A blank country is not evidence. Any non-Pakistan country blocks. "Onboarding already opened" no longer counts.

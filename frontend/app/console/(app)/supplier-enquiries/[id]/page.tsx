@@ -80,7 +80,7 @@ export default async function SupplierEnquiry({ params, searchParams }: { params
       <ApplicationStatus status={a.status} />
       {a.duplicate_of && <Pill tone="warn">Possible duplicate</Pill>}
     </PageHead>
-    <Flash ok={ok ? cleanMessage(ok) : undefined} err={err ? cleanMessage(err) : undefined} />
+    <Flash ok={ok ? cleanMessage(ok, "Saved.") : undefined} err={err ? cleanMessage(err) : undefined} />
 
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
       <div className="grid min-w-0 grid-cols-1 content-start gap-4">

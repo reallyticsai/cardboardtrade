@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from .storage import connection, required, settings, folder, audit, now
 from . import mail
 from agents.supplier_catalog_intake.parsers import check_file
@@ -25,6 +26,18 @@ def scan_file(path, required=False):
     return 'Clean'
 
 
+def scan_required(name):
+    """True when this server must refuse files that no scanner has checked."""
+    return any(os.getenv(key)=='true' for key in (name,'UPLOAD_REQUIRE_MALWARE_SCAN')) or os.getenv('STOCK_ENVIRONMENT')=='production'
+
+
+def scan_bytes(content,suffix,required=False):
+    with TemporaryDirectory(prefix='upload-scan-') as directory:
+        staging=Path(directory)/('upload.'+suffix)
+        staging.write_bytes(content)
+        return scan_file(staging,required)
+
+
 def prepare(name,data,limit):
     if len(data)>limit:raise ValueError('Attachment exceeds configured limit')
     name=Path(str(name).replace('\\','/')).name[:150]
@@ -33,7 +46,7 @@ def prepare(name,data,limit):
     created=not target.exists()
     if created:target.write_bytes(data)
     try:
-        scan=scan_file(target,required=os.getenv('STOCK_REQUIRE_MALWARE_SCAN')=='true')
+        scan=scan_file(target,required=scan_required('STOCK_REQUIRE_MALWARE_SCAN'))
     except ValueError:
         if created:target.unlink(missing_ok=True)
         raise ValueError('Attachment malware validation failed or unavailable; attachment rejected') from None

@@ -2,7 +2,6 @@
 from contextlib import nullcontext
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
-import hmac
 import json
 import re
 import secrets
@@ -14,11 +13,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from agents.buyer_discovery.geography import buyer_market, countries, normalized
 from agents.export_quotes.api import delivery_point
-from agents.supplier_discovery.portal import password_hash
 from core.auth import require_console
 from buyer_foundation.contracts import Evidence, RFQLineItem
 from core.auth import trusted_client_ip
 from core.db import connection, now
+from core.passwords import DISABLED, hash_password, needs_rehash, verify_password
 from .extraction import RFQExtractionDraft
 from .review import event
 from .storage import intake_enquiry
@@ -58,12 +57,15 @@ def ready(conn):
 
 def throttle(request, scope, identity):
     bucket = int(datetime.now(timezone.utc).timestamp()) // 600
-    address = trusted_client_ip(request) or 'shared'
+    address = trusted_client_ip(request)
+    # With a known address, one visitor cannot use up the tries of everyone else.
+    limits = (((digest(f'{identity}|{address}'), 8), (digest('address:' + address), 80), (digest(identity), 64))
+              if address else ((digest(identity), 8), (digest('address:shared'), 800)))
     with connection() as conn:
         ready(conn)
         conn.execute('BEGIN IMMEDIATE')
         conn.execute('DELETE FROM buyer_portal_auth_limits WHERE bucket<?', (bucket - 1,))
-        for key, maximum in ((digest(identity), 8), (digest('address:' + address), 80)):
+        for key, maximum in limits:
             attempts = conn.execute("""INSERT INTO buyer_portal_auth_limits VALUES(?,?,?,1)
                 ON CONFLICT(bucket,scope,identity) DO UPDATE SET attempts=attempts+1 RETURNING attempts""",
                 (bucket, scope, key)).fetchone()[0]
@@ -87,11 +89,26 @@ def principal(authorization: Optional[str] = Header(default=None)):
     with connection() as conn:
         ready(conn)
         account = conn.execute("""SELECT a.id,a.email,a.company,a.country FROM buyer_portal_sessions s
-            JOIN buyer_portal_accounts a ON a.id=s.account_id WHERE s.digest=? AND s.expires_at>?""",
-                               (key, now())).fetchone()
+            JOIN buyer_portal_accounts a ON a.id=s.account_id
+            WHERE s.digest=? AND s.expires_at>? AND a.password_hash<>?""", (key, now(), DISABLED)).fetchone()
         if not account:
             raise HTTPException(401, 'Buyer session expired')
     return {**dict(account), 'session_key': key}
+
+
+def writer(scope, maximum):
+    """Sign-in check for buyer changes, with a limit per account for each 10 minutes."""
+    def check(actor=Depends(principal)):
+        bucket = int(datetime.now(timezone.utc).timestamp()) // 600
+        with connection() as conn:
+            conn.execute('DELETE FROM buyer_portal_auth_limits WHERE bucket<?', (bucket - 1,))
+            attempts = conn.execute("""INSERT INTO buyer_portal_auth_limits VALUES(?,?,?,1)
+                ON CONFLICT(bucket,scope,identity) DO UPDATE SET attempts=attempts+1 RETURNING attempts""",
+                (bucket, 'write-' + scope, str(actor['id']))).fetchone()[0]
+        if attempts > maximum:
+            raise HTTPException(429, 'Too many requests. Try again later.')
+        return actor
+    return check
 
 
 @router.post('/register', include_in_schema=False)
@@ -108,9 +125,16 @@ def eligible_enquiry(conn, reference, email):
     return dict(row)
 
 
+class AccountReference(Input):
+    account_id: int = Field(ge=1)
+
+
+def account_manager(request: Request):
+    return require_console(request, request.cookies.get('cp_session'), frozenset({'admin', 'supplier_manager'}))
+
+
 @router.post('/staff/invitations', status_code=201)
-def invite_buyer(body: BuyerInvitation, request: Request):
-    actor = require_console(request, request.cookies.get('cp_session'), frozenset({'admin', 'supplier_manager'}))
+def invite_buyer(body: BuyerInvitation, actor=Depends(account_manager)):
     email = body.email.casefold()
     if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
         raise HTTPException(422, 'Enter a valid email address')
@@ -123,8 +147,12 @@ def invite_buyer(body: BuyerInvitation, request: Request):
     with connection() as conn:
         ready(conn)
         conn.execute('BEGIN IMMEDIATE')
-        if conn.execute('SELECT 1 FROM buyer_portal_accounts WHERE email=?', (email,)).fetchone():
+        account = conn.execute("""SELECT a.password_hash,s.staff_id FROM buyer_portal_accounts a
+            LEFT JOIN buyer_portal_account_staff s ON s.account_id=a.id WHERE a.email=?""", (email,)).fetchone()
+        if account and account['password_hash'] != DISABLED:
             raise HTTPException(409, 'This email already has private access')
+        if account and actor['role'] != 'admin' and account['staff_id'] != actor['id']:
+            raise HTTPException(409, 'This buyer has another account manager. Ask an admin to invite them again.')
         if body.enquiry_reference:
             eligible_enquiry(conn, body.enquiry_reference, email)
         existing = conn.execute('SELECT staff_id,expires_at FROM buyer_portal_invitations WHERE email=?', (email,)).fetchone()
@@ -138,12 +166,34 @@ def invite_buyer(body: BuyerInvitation, request: Request):
     return {'token': token}
 
 
+@router.get('/staff/accounts')
+def buyer_accounts(actor=Depends(account_manager)):
+    with connection() as conn:
+        ready(conn)
+        return {'items': [dict(row) for row in conn.execute("""SELECT a.id,a.email,a.company,a.password_hash<>? active
+            FROM buyer_portal_accounts a LEFT JOIN buyer_portal_account_staff s ON s.account_id=a.id
+            WHERE ? OR s.staff_id=? ORDER BY a.id DESC LIMIT 200""", (DISABLED, actor['role'] == 'admin', actor['id']))]}
+
+
+@router.post('/staff/accounts/disable')
+def disable_buyer(body: AccountReference, actor=Depends(account_manager)):
+    """Turn access off now. A new invitation to the same email lets the buyer set a new password."""
+    with connection() as conn:
+        ready(conn)
+        conn.execute('BEGIN IMMEDIATE')
+        if not conn.execute("""UPDATE buyer_portal_accounts SET password_hash=? WHERE id=? AND (? OR EXISTS(
+                SELECT 1 FROM buyer_portal_account_staff s WHERE s.account_id=buyer_portal_accounts.id AND s.staff_id=?))""",
+                (DISABLED, body.account_id, actor['role'] == 'admin', actor['id'])).rowcount:
+            raise HTTPException(404, 'Buyer account not found')
+        conn.execute('DELETE FROM buyer_portal_sessions WHERE account_id=?', (body.account_id,))
+    return {'ok': True}
+
+
 @router.post('/setup', status_code=201)
 def activate_invitation(body: BuyerSetup, request: Request):
     key = digest(body.token)
     throttle(request, 'setup', key)
-    salt = secrets.token_hex(16)
-    encoded = f'{salt}:{password_hash(body.password, salt)}'
+    encoded = hash_password(body.password)
     with connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
         invite = conn.execute('DELETE FROM buyer_portal_invitations WHERE digest=? AND expires_at>? RETURNING *',
@@ -151,11 +201,13 @@ def activate_invitation(body: BuyerSetup, request: Request):
         if not invite:
             raise HTTPException(400, 'The invitation is invalid or expired')
         row = conn.execute("""INSERT INTO buyer_portal_accounts(email,company,country,password_hash,created_at)
-            VALUES(?,?,?,?,?) ON CONFLICT(email) DO NOTHING RETURNING id""",
-                           (invite['email'], invite['company'], invite['country'], encoded, now())).fetchone()
+            VALUES(?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET password_hash=excluded.password_hash
+            WHERE password_hash=? RETURNING id""",
+                           (invite['email'], invite['company'], invite['country'], encoded, now(), DISABLED)).fetchone()
         if not row:
             raise HTTPException(409, 'This email already has private access')
-        conn.execute('INSERT INTO buyer_portal_account_staff VALUES(?,?)', (row['id'], invite['staff_id']))
+        conn.execute('INSERT INTO buyer_portal_account_staff VALUES(?,?) ON CONFLICT(account_id) DO UPDATE SET staff_id=excluded.staff_id',
+                     (row['id'], invite['staff_id']))
         if invite['enquiry_reference']:
             enquiry = eligible_enquiry(conn, invite['enquiry_reference'], invite['email'])
             rfq = intake_enquiry(lambda: nullcontext(conn), enquiry, invite['staff_id'])
@@ -172,11 +224,16 @@ def login(body: Credentials, request: Request):
     email = body.email.casefold()
     throttle(request, 'login', email)
     with connection() as conn:
-        row = conn.execute('SELECT id,password_hash FROM buyer_portal_accounts WHERE email=?', (email,)).fetchone()
-        salt, expected = row['password_hash'].split(':', 1) if row else ('0' * 32, '0' * 64)
-        if not hmac.compare_digest(password_hash(body.password, salt), expected) or not row:
-            raise HTTPException(401, 'Email or password is incorrect')
-        return session(conn, row['id'])
+        while True:
+            row = conn.execute('SELECT id,password_hash FROM buyer_portal_accounts WHERE email=?', (email,)).fetchone()
+            stored = row['password_hash'] if row else None
+            if not verify_password(body.password, stored):
+                raise HTTPException(401, 'Email or password is incorrect')
+            fresh = hash_password(body.password) if needs_rehash(stored) else stored
+            # This changes nothing if access was turned off or the password was replaced during the check: then check again.
+            if conn.execute('UPDATE buyer_portal_accounts SET password_hash=? WHERE id=? AND password_hash=?',
+                            (fresh, row['id'], stored)).rowcount:
+                return session(conn, row['id'])
 
 
 @router.post('/logout')
@@ -224,7 +281,7 @@ class QuoteRequest(Input):
 
 
 @router.post('/requests', status_code=201)
-def submit_request(body: QuoteRequest, actor=Depends(principal)):
+def submit_request(body: QuoteRequest, actor=Depends(writer('request', 20))):
     key = str(body.request_key)
     with connection() as conn:
         conn.execute('BEGIN IMMEDIATE')

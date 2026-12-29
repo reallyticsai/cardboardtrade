@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
+import { readNotice, sealNotice } from "@/lib/trade/notice";
 import { createUpload, storeFile } from "@/lib/trade/uploads";
 import { PageHead, Panel } from "@/components/console/ui";
 import { Breadcrumbs, Notice } from "@/components/console/workspace";
@@ -25,7 +26,7 @@ async function upload(fd: FormData) {
     id = await createUpload({ vendorId, raw, transformed, userId: user.id, note: String(fd.get("note") ?? "") || undefined });
   } catch (e) {
     // Show the real reason instead of a blank 500 page. The files stay on disk; the user can retry.
-    redirect(`/console/uploads/new?error=failed&reason=${encodeURIComponent(e instanceof Error ? e.message.slice(0, 200) : "unknown error")}`);
+    redirect(`/console/uploads/new?error=failed&reason=${encodeURIComponent(sealNotice(e instanceof Error ? e.message.slice(0, 200) : "unknown error"))}`);
   }
   redirect(`/console/uploads/${id}`);
 }
@@ -39,7 +40,7 @@ export default async function NewUpload({ searchParams }: { searchParams: Promis
     <>
       <Breadcrumbs items={[{ label: "List uploads", href: "/console/uploads" }, { label: "New upload" }]} />
       <PageHead title="New upload" sub="Add the vendor's raw file and the same stock in our template. The check runs right after upload." />
-      {error && <Notice tone="bad">{error === "type" ? "The transformed file must be our template as .xlsx or .csv." : error === "failed" ? `The upload could not be saved: ${reason ?? "unknown error"}. Try again; if it repeats, check the website log.` : "Choose a vendor, add the raw file (or paste the email text) and the transformed file."}</Notice>}
+      {error && <Notice tone="bad">{error === "type" ? "The transformed file must be our template as .xlsx or .csv." : error === "failed" ? `The upload could not be saved: ${readNotice(reason, "unknown error") ?? "unknown error"}. Try again; if it repeats, check the website log.` : "Choose a vendor, add the raw file (or paste the email text) and the transformed file."}</Notice>}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,46rem)_1fr]">
         <UploadForm action={upload} vendors={vendors} preselect={vendor} />
         <div className="space-y-4">

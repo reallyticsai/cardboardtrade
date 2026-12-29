@@ -4,11 +4,13 @@ import { revalidatePath } from "next/cache";
 import { db, json } from "@/lib/trade/db";
 import { permits } from "@/lib/trade/roles";
 import { requireUser } from "@/lib/trade/auth";
+import { readNotice, sealNotice } from "@/lib/trade/notice";
 import { recordVersion, saveLegacy } from "@/lib/trade/legacy-actions";
 import { PageHead, Panel, Pill, Td, Th, fmtDateTime, fmtInt, statusTone } from "@/components/console/ui";
 import { Breadcrumbs, ErrorState, Notice, StatusBadge } from "@/components/console/workspace";
 import { Fact, Section, VerifiedBadge, portalLabel, sourceLabel } from "@/components/console/supplier-ui";
 import { portalGet } from "@/lib/trade/supplier-workspace";
+import { webUrl } from "@/lib/trade/web-url";
 
 type Profile = {
   facts: { source: string; portal: string; verification: string; products: number; approved_products: number; verified_lots: number; last_confirmed: string | null; pending: number };
@@ -33,7 +35,7 @@ async function update(id: number, version: string, fd: FormData) {
     status: field("status"), am_user_id: Number(fd.get("am")) || null, notes: field("notes"),
   });
   revalidatePath(`/console/vendors/${id}`);
-  redirect(`/console/vendors/${id}?${error ? "saveError=" + encodeURIComponent(error) : "saved=1"}`);
+  redirect(`/console/vendors/${id}?${error ? "saveError=" + encodeURIComponent(sealNotice(error)) : "saved=1"}`);
 }
 
 type V = { id: number; code: string; name: string; legal_name: string | null; city: string; address: string | null; website: string | null; email: string | null; phone: string | null; business_type: string; product_lines: string; evidence: string | null; export_evidence: string | null; certifications: string | null; sources: string; confidence: string | null; status: string; am_user_id: number | null; notes: string | null };
@@ -55,7 +57,7 @@ export default async function Vendor({ params, searchParams }: { params: Promise
   return (
     <>
       <Breadcrumbs items={[{ label: "Suppliers", href: "/console/vendors" }, { label: v.code }]} />
-      {saveError && <Notice tone="bad">{saveError}</Notice>}{saved && <Notice tone="good">Supplier saved.</Notice>}
+      {saveError && <Notice tone="bad">{readNotice(saveError)}</Notice>}{saved && <Notice tone="good">Supplier saved.</Notice>}
       <PageHead title={v.name} sub={v.legal_name ?? undefined}>
         {user.role === "admin" && <Link href={`/console/vendors/${v.id}/management`} className="btn btn-ink !h-10">Supplier management</Link>}
         <Pill tone={statusTone(v.status)}>{v.status}</Pill>
@@ -68,13 +70,13 @@ export default async function Vendor({ params, searchParams }: { params: Promise
           <h2 className="mb-2 text-[15px] font-medium">Supplier details</h2>
           <dl>
             {field("City", v.city)}{field("Address", v.address)}
-            {field("Website", v.website && <a href={v.website} target="_blank" rel="noreferrer" className="underline">{v.website}</a>)}
+            {field("Website", v.website && (webUrl(v.website) ? <a href={webUrl(v.website)!} target="_blank" rel="noopener noreferrer" className="underline">{v.website}</a> : v.website))}
             {field("Email", v.email && <a href={`mailto:${v.email}`} className="underline">{v.email}</a>)}{field("Phone", v.phone)}
             {field("Type", v.business_type)}
             {field("Product lines", <div className="flex flex-wrap gap-1">{json<string[]>(v.product_lines, []).map((l) => <Pill key={l}>{l}</Pill>)}</div>)}
             {permits(user.role, "supplierCosts") && field("What sources confirm", v.evidence)}{permits(user.role, "supplierCosts") && field("Export evidence", v.export_evidence)}{field("Certifications", v.certifications)}
             {field("Research confidence", v.confidence && <Pill tone={v.confidence === "high" ? "good" : v.confidence === "low" ? "warn" : "info"}>{v.confidence}</Pill>)}
-            {field("Sources", <ul className="space-y-1">{json<string[]>(v.sources, []).map((s) => <li key={s}><a href={s} target="_blank" rel="noreferrer" className="break-all text-[13px] underline">{s}</a></li>)}</ul>)}
+            {field("Sources", <ul className="space-y-1">{json<string[]>(v.sources, []).map((s) => <li key={s} className="break-all text-[13px]">{webUrl(s) ? <a href={webUrl(s)!} target="_blank" rel="noopener noreferrer" className="underline">{s}</a> : s}</li>)}</ul>)}
           </dl>
         </Panel>
         <div className="min-w-0 space-y-6">

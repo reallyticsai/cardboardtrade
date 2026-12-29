@@ -12,11 +12,12 @@ from typing import Literal, Optional
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Query, Request, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl
 
 from agents.supplier_stock_monitor import mail
-from core.auth import client_ip
+from core.auth import trusted_client_ip
+from core.passwords import hash_password, needs_rehash, verify_password
 from .api import admin, supplier_reviewer
 from .onboarding import event, identity
 from .portal_checklist import (
@@ -60,12 +61,25 @@ def limit(scope, key, maximum, seconds):
     with connection() as conn:
         ready(conn)
         bucket = int(time.time()) // seconds
+        conn.execute('DELETE FROM supplier_rate_limits WHERE scope=? AND bucket<?', (scope, bucket - 1))
         count = conn.execute("""
           INSERT INTO supplier_rate_limits VALUES(?,?,?,1)
           ON CONFLICT(scope,identity,bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts
         """, (scope, digest(key), bucket)).fetchone()[0]
     if count > maximum:
         raise HTTPException(429, 'Too many requests. Try again later.')
+
+
+def limit_visitor(request, scope, email, per_visitor, shared, per_email, seconds):
+    """Count one try. With a known address, one visitor cannot use up the tries of everyone else."""
+    address = trusted_client_ip(request)
+    if address:
+        limit(scope + '-origin', address, per_visitor, seconds)
+        limit(scope + '-visitor', f'{email}|{address}', per_email, seconds)
+        limit(scope + '-email', email, per_email * 8, seconds)
+    else:
+        limit(scope + '-origin', 'shared', shared, seconds)
+        limit(scope, email, per_email, seconds)
 
 
 def email_address(value):
@@ -372,10 +386,6 @@ def revoke(vendor_id: int, identifier: str, actor=Depends(supplier_reviewer)):
     return {'ok': True}
 
 
-def password_hash(password, salt):
-    return hashlib.scrypt(password.encode(), salt=salt.encode(), n=16384, r=8, p=1, dklen=32).hex()
-
-
 class Password(BaseModel):
     password: str = Field(min_length=12, max_length=128)
 
@@ -385,7 +395,6 @@ class Consume(Password):
 
 
 def consume(body, purpose):
-    salt = secrets.token_hex(16)
     with connection() as conn:
         ready(conn)
         row = conn.execute("""
@@ -398,7 +407,7 @@ def consume(body, purpose):
         """, (digest(body.token), purpose, now(), purpose == 'reset')).fetchone()
         if not row:
             raise HTTPException(400, 'Access link is invalid or expired')
-        password = salt + ':' + password_hash(body.password, salt)
+        password = hash_password(body.password)
         conn.execute('BEGIN IMMEDIATE')
         changed = conn.execute("""
           UPDATE supplier_access_tokens SET consumed_at=? WHERE id=? AND consumed_at IS NULL
@@ -438,32 +447,42 @@ class Login(Address):
 
 
 @router.post('/forgot-password')
-def forgot(body: Address, request: Request):
+def forgot(body: Address, request: Request, tasks: BackgroundTasks):
     email = email_address(body.email)
-    limit('reset-origin', client_ip(request), 20, 900)
-    limit('reset', email, 3, 3600)
+    limit_visitor(request, 'reset', email, 20, 200, 3, 3600)
     with connection() as conn:
         profile = conn.execute('SELECT vendor_id FROM supplier_profiles WHERE email=? AND password_hash IS NOT NULL AND suspended=0', (email,)).fetchone()
     if profile:
-        try:
-            send_access(profile['vendor_id'], 'reset', None, 'SEND LIVE' if os.getenv('SUPPLIER_RESET_EMAIL_AUTHORIZED') == 'yes' else '', True)
-        except HTTPException:
-            pass
+        # Sent after the answer, so the response time does not show whether the email has an account.
+        tasks.add_task(send_reset, profile['vendor_id'])
     return {'ok': True}
+
+
+def send_reset(vendor_id):
+    try:
+        send_access(vendor_id, 'reset', None, 'SEND LIVE' if os.getenv('SUPPLIER_RESET_EMAIL_AUTHORIZED') == 'yes' else '', True)
+    except HTTPException:
+        pass
 
 
 @router.post('/login')
 def login(body: Login, request: Request, response: Response):
     email = email_address(body.email)
-    limit('login-origin', client_ip(request), 60, 900)
-    limit('login', email, 8, 900)
+    limit_visitor(request, 'login', email, 60, 600, 8, 900)
     with connection() as conn:
-        profile = conn.execute("""SELECT p.* FROM supplier_profiles p JOIN vendors v ON v.id=p.vendor_id
-            WHERE p.email=? AND p.suspended=0 AND p.email_verified_at IS NOT NULL
-            AND p.password_hash IS NOT NULL AND v.status!='blocked'""", (email,)).fetchone()
-        salt, expected = (profile['password_hash'] if profile else '0' * 32 + ':' + '0' * 64).split(':')
-        if not secrets.compare_digest(password_hash(body.password, salt), expected) or not profile:
-            raise HTTPException(401, 'Invalid supplier credentials')
+        while True:
+            profile = conn.execute("""SELECT p.* FROM supplier_profiles p JOIN vendors v ON v.id=p.vendor_id
+                WHERE p.email=? AND p.suspended=0 AND p.email_verified_at IS NOT NULL
+                AND p.password_hash IS NOT NULL AND v.status!='blocked'""", (email,)).fetchone()
+            stored = profile['password_hash'] if profile else None
+            if not verify_password(body.password, stored):
+                raise HTTPException(401, 'Invalid supplier credentials')
+            fresh = hash_password(body.password) if needs_rehash(stored) else stored
+            # This changes nothing if the account was suspended or the password was replaced during the check: then check again.
+            if conn.execute('UPDATE supplier_profiles SET password_hash=? WHERE vendor_id=? AND password_hash=? AND suspended=0',
+                            (fresh, profile['vendor_id'], stored)).rowcount:
+                break
+        conn.execute('DELETE FROM supplier_sessions WHERE expires_at<=?', (now(),))
         token = secrets.token_urlsafe(32)
         expiration = expires(hours=12)
         conn.execute('INSERT INTO supplier_sessions VALUES(?,?,?)', (digest(token), profile['vendor_id'], expiration))
@@ -750,6 +769,7 @@ def submit_record(kind: Literal['company', 'product', 'stock', 'message'], body:
         raise HTTPException(422, 'Record fields are incomplete')
     if kind == 'message' and key == 'onboarding-meeting':
         raise HTTPException(422, 'Use a different message reference')
+    limit('supplier-write', str(vendor_id), 300, 3600)
     if kind == 'company' and (body.country != 'Pakistan' or not body.city.strip() or len(body.facility_address.strip()) < 5):
         raise HTTPException(422, 'Company profile requires a Pakistani operating country, city and facility address')
     with connection() as conn:
@@ -761,6 +781,10 @@ def submit_record(kind: Literal['company', 'product', 'stock', 'message'], body:
             ).fetchone()
             if not current or current['revision_id'] != body.expected_revision_id:
                 raise HTTPException(409, 'This record changed. Reopen it before saving.')
+        if kind == 'message':
+            taken = conn.execute(RECORDS + ' WHERE r.vendor_id=? AND r.kind=? AND r.natural_key=?', (vendor_id, kind, key)).fetchone()
+            if taken and json.loads(taken['payload']).get('direction') == 'Admin':
+                raise HTTPException(409, 'Use a different message reference')
         if kind == 'stock':
             parent = conn.execute('SELECT id FROM supplier_portal_records WHERE id=? AND vendor_id=? AND kind=?',
                                   (body.parent_id, vendor_id, 'product')).fetchone()
@@ -814,10 +838,8 @@ class FileSubmission(BaseModel):
 def upload(kind: Literal['document', 'catalog'], body: FileSubmission, actor=Depends(supplier)):
     import base64
     import binascii
-    from pathlib import Path
-    from tempfile import TemporaryDirectory
     from agents.supplier_catalog_intake import parsers
-    from agents.supplier_stock_monitor.attachments import scan_file
+    from agents.supplier_stock_monitor.attachments import scan_bytes, scan_required
 
     if body.replaces_record_id is not None or body.expected_revision_id is not None:
         if kind != 'catalog' or body.replaces_record_id is None or body.expected_revision_id is None:
@@ -836,11 +858,7 @@ def upload(kind: Literal['document', 'catalog'], body: FileSubmission, actor=Dep
             raise ValueError('Company evidence must be a PDF')
         if kind == 'catalog' and file_kind not in ('csv', 'xlsx', 'pdf'):
             raise ValueError('Catalog files must be CSV, XLSX, or PDF')
-        with TemporaryDirectory(prefix='supplier-scan-') as directory:
-            staging = Path(directory) / ('upload.' + file_kind)
-            staging.write_bytes(content)
-            scan = scan_file(staging, required=os.getenv('SUPPLIER_REQUIRE_MALWARE_SCAN') == 'true'
-                             or os.getenv('STOCK_ENVIRONMENT') == 'production')
+        scan = scan_bytes(content, file_kind, scan_required('SUPPLIER_REQUIRE_MALWARE_SCAN'))
     except (ValueError, binascii.Error) as exc:
         raise HTTPException(422, str(exc)) from None
     fingerprint = hashlib.sha256(content).hexdigest()

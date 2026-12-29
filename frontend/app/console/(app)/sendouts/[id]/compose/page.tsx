@@ -5,7 +5,7 @@ import { db, json } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
 import { optionsOf } from "@/lib/trade/mail";
 import { portByCode } from "@/lib/trade/catalog";
-import { generateMessages, getSendout, messages, sendTest } from "@/lib/trade/sendout";
+import { generateMessages, getSendout, messages, NOT_SENDING, sendTest } from "@/lib/trade/sendout";
 import { PageHead, Panel, Pill } from "@/components/console/ui";
 import { Breadcrumbs, Notice, SummaryStrip } from "@/components/console/workspace";
 import Steps from "@/components/console/Steps";
@@ -32,8 +32,8 @@ async function saveMessage(fd: FormData) {
   "use server";
   await requireUser("buyerWork");
   const id = Number(fd.get("id"));
-  // The message must belong to this sendout, and the sendout must still be a draft.
-  db().prepare("UPDATE sendout_messages SET subject = ?, body = ?, overridden = 1 WHERE id = ? AND sendout_id = ? AND status = 'queued' AND EXISTS (SELECT 1 FROM sendouts WHERE id = ? AND status = 'draft')")
+  // The message must belong to this sendout, must not be going out right now, and the sendout must still be a draft.
+  db().prepare("UPDATE sendout_messages SET subject = ?, body = ?, overridden = 1 WHERE id = ? AND sendout_id = ? AND status = 'queued' AND " + NOT_SENDING + " AND EXISTS (SELECT 1 FROM sendouts WHERE id = ? AND status = 'draft')")
     .run(String(fd.get("subject")), String(fd.get("body")), Number(fd.get("mid")), id, id);
   revalidatePath(`/console/sendouts/${id}/compose`);
 }
@@ -41,10 +41,13 @@ async function removeMessage(fd: FormData) {
   "use server";
   await requireUser("buyerWork");
   const id = Number(fd.get("id")), buyer = Number(fd.get("buyer"));
-  const s = getSendout(id)!;
-  const ex = new Set(json<number[]>(s.excluded_buyer_ids, [])); ex.add(buyer);
-  db().prepare("UPDATE sendouts SET excluded_buyer_ids = ? WHERE id = ?").run(JSON.stringify([...ex]), id);
-  db().prepare("DELETE FROM sendout_messages WHERE sendout_id = ? AND buyer_id = ?").run(id, buyer);
+  const s = getSendout(id);
+  if (!s || s.status !== "draft") return;
+  const removed = db().prepare("DELETE FROM sendout_messages WHERE sendout_id = ? AND buyer_id = ? AND status IN ('queued','failed') AND " + NOT_SENDING).run(id, buyer).changes;
+  if (removed) {
+    const ex = new Set(json<number[]>(s.excluded_buyer_ids, [])); ex.add(buyer);
+    db().prepare("UPDATE sendouts SET excluded_buyer_ids = ? WHERE id = ?").run(JSON.stringify([...ex]), id);
+  }
   revalidatePath(`/console/sendouts/${id}/compose`);
 }
 async function test(fd: FormData) {

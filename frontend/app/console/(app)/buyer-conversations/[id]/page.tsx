@@ -9,6 +9,7 @@ import BuyerPriceEvidence, { type BuyerPriceEvidenceItem } from "@/components/co
 import { PageHead, Panel } from "@/components/console/ui";
 import { Breadcrumbs, ErrorState, Notice, StatusBadge, type LoadFailure } from "@/components/console/workspace";
 import { requireUser } from "@/lib/trade/auth";
+import { readNotice, sealNotice } from "@/lib/trade/notice";
 import { permits } from "@/lib/trade/roles";
 import { appointmentForm, type Deal, dealQuotes, formText, saveDeal, shareDocument, staffDeal, validDealId } from "@/lib/trade/deal-thread";
 
@@ -82,7 +83,7 @@ async function recordPriceEvidence(id: string, form: FormData) {
   const result = await response?.json().catch(() => null);
   if (!response?.ok) {
     const error = typeof result?.detail === "string" ? result.detail : "Could not record price evidence.";
-    redirect(`/console/buyer-conversations/${id}?${new URLSearchParams({ error: error.slice(0, 240) })}`);
+    redirect(`/console/buyer-conversations/${id}?${new URLSearchParams({ error: sealNotice(error.slice(0, 240)) })}`);
   }
   redirect(`/console/buyer-conversations/${id}`);
 }
@@ -97,7 +98,7 @@ async function reviewPriceEvidence(id: string, evidenceId: number, form: FormDat
   const result = await response?.json().catch(() => null);
   if (!response?.ok) {
     const error = typeof result?.detail === "string" ? result.detail : "Could not review price evidence.";
-    redirect(`/console/buyer-conversations/${id}?${new URLSearchParams({ error: error.slice(0, 240) })}`);
+    redirect(`/console/buyer-conversations/${id}?${new URLSearchParams({ error: sealNotice(error.slice(0, 240)) })}`);
   }
   redirect(`/console/buyer-conversations/${id}`);
 }
@@ -144,7 +145,7 @@ export default async function StaffConversationPage({ params, searchParams }: { 
       <Link className="btn btn-line" href="/console/admin/agents/buyer-matching">Open Buyer Match Assistant</Link>
       {user.role !== "supplier_manager" && <Link className="btn btn-line" href={`/console/admin/agents/buyer-rfq?rfq=${id}`}>Open RFQ Triage</Link>}
     </PageHead>
-    {query.error && <Notice tone="bad">{query.error.slice(0, 280)}</Notice>}
+    {query.error && <Notice tone="bad">{readNotice(query.error)}</Notice>}
     {deal ? <>
       {deal.assignees && <Panel className="mb-5 p-4"><form action={assign.bind(null, id)} className="flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-sm">Assigned staff<select className="field" name="user_id" defaultValue={deal.staff_id ?? ""}>

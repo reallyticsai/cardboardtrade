@@ -100,11 +100,11 @@ try {
     await addUser.getByPlaceholder("Full name").fill(name);
     await addUser.getByPlaceholder("Email", { exact: true }).fill(email);
     await addUser.locator('select[name="role"]').selectOption(role);
-    await addUser.getByPlaceholder("Password (8+ chars)").fill(password);
+    await addUser.getByPlaceholder("Password (12+ characters)").fill(password);
     await addUser.getByRole("button", { name: "Add user" }).click();
     await staff.getByText(name, { exact: true }).waitFor();
   }
-  const financePassword = "qa-finance-" + randomBytes(96).toString("hex");
+  const financePassword = "qa-finance-" + randomBytes(58).toString("hex");
   await addRole("QA Supplier Manager", "manager@qa.invalid", "supplier_manager", "qa-role-pass");
   await addRole("QA Finance", "finance@qa.invalid", "finance", financePassword);
 

@@ -48,7 +48,7 @@ export default async function SupplierInvitations({ searchParams }: { searchPara
   const ready = eligible.ok ? eligible.data.items : [];
   return <>
     {head}
-    <Flash ok={f.ok ? cleanMessage(f.ok) : undefined} err={f.err ? cleanMessage(f.err) : undefined} />
+    <Flash ok={f.ok ? cleanMessage(f.ok, "Saved.") : undefined} err={f.err ? cleanMessage(f.err) : undefined} />
     <p className="mb-4 rounded-[8px] border border-line bg-bone px-4 py-2.5 text-[13px]">
       Delivery mode: <b>{d.mode === "mock" || d.mode === "test" ? "mock (no real email is sent; messages are written to the local outbox folder)" : d.mode === "resend" ? "live provider (each send needs the SEND LIVE confirmation)" : "disabled (invitations cannot be sent)"}</b>
     </p>

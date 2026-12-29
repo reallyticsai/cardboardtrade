@@ -1,7 +1,7 @@
 # Buyer RFQ
 
 > Takes in buyer requests for quotation, reads attached files, and lets an admin check and approve the requirements before matching.
-> Last verified against code: 2026-12-09
+> Last verified against code: 2026-12-29 (access rules and buyer accounts; the rest 2026-12-09)
 
 ## What it does
 An RFQ is a buyer's request for a quote. This module creates a record for each RFQ (from a website enquiry, a typed entry, or an email). An admin uploads the buyer's file (CSV, Excel or text-based PDF). The module reads the file with fixed rules, not AI, and makes a draft list of line items. The admin fixes mistakes, approves or rejects the draft, asks the buyer questions if needed, and moves the RFQ to "Ready for Matching".
@@ -142,3 +142,11 @@ This does not establish a live market-price feed or verify the truth of supplied
 ## Buyer request entry point (verified 2026-12-09)
 
 A buyer quote request contains one explicit packaging specification, delivery address and optional date/message/contact preference. The portal UI provides a description form and a 3D box form. The old cart endpoints return HTTP 410 and `/account` no longer exposes cart data. Existing `buyer_portal_cart` rows are retained in the database for historical preservation; they are not read into new RFQs or deleted. This is a quote-request and tracking portal, not a product catalog or order cart.
+
+## Access rules added on 2026-12-29
+- Sales see only RFQs linked to a buyer they manage (`buyers.am_user_id`) or whose conversation is assigned to them (`buyer_portal_request_staff`). This covers the list, the counts, the detail, the choices and the source file. Any other RFQ with no linked buyer is visible to Super Admin only, who links it first.
+- `GET /api/v1/buyer-portal/staff/accounts` lists buyer accounts. `POST /staff/accounts/disable` signs the buyer out and removes the password. A Supplier Manager sees and changes only their own buyers. To turn access on again, the same manager or a Super Admin sends a new invitation to the same email.
+- A sign-in that is still running when access is turned off gets no session.
+- Buyers have a limit on messages, requests, appointments and files per 10 minutes.
+- PDF files are checked for viruses when ClamAV is installed. `UPLOAD_REQUIRE_MALWARE_SCAN=true` refuses files that were not checked. The website waits 10 seconds for this upload, so test the scanner speed first (OQ-106).
+- An unsupported upload type (for example `.docx`) now gives a clear 422 message instead of a server error.

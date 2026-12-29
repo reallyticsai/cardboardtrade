@@ -17,7 +17,7 @@ The first version of the console (users, suppliers, buyers, pricing, freight) us
 **Routes**
 | Route | What it changes | Guard operation |
 |---|---|---|
-| `POST /legacy/users` | New console account (scrypt password hash) | `agent_configuration` |
+| `POST /legacy/users` | New console account. Password of 12 to 128 characters, hashed by `core/passwords.py` | `agent_configuration` |
 | `POST /legacy/users/{id}` | Role, active flag, optional new password. Deletes that user's sessions | `agent_configuration` |
 | `POST /legacy/vendors` | New supplier, status `prospect` | `supplier_qualification` |
 | `POST /legacy/vendors/{id}` | Supplier profile. Setting `active` needs a reviewed identity evaluation. `blocked` takes the supplier's online items offline | `supplier_qualification` |

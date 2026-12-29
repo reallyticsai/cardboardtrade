@@ -42,7 +42,7 @@ export default async function ManageSuppliers({ searchParams }: { searchParams: 
   const [result, query] = await Promise.all([portalGet<{ items: Supplier[] }>("/admin/managed-suppliers"), searchParams]);
   return <>
     <PageHead title="Supplier access" sub="Create a verified supplier record and issue a one-time invitation for the supplier to set up their login." />
-    <Flash ok={cleanMessage(query.ok)} err={cleanMessage(query.err)} />
+    <Flash ok={cleanMessage(query.ok, "Saved.")} err={cleanMessage(query.err)} />
     <div className="grid gap-4 lg:grid-cols-[1fr_1.25fr]">
       <Section title="Onboard a supplier" note="Use this form after checking the company's facility in Pakistan.">
         <form action={createSupplier} className="grid gap-3">

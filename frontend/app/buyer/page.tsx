@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import BoxDimensions from "@/components/BoxDimensions";
 import { buyerCookie, buyerPortal } from "@/lib/trade/buyer-portal";
+import { readNotice, sealNotice } from "@/lib/trade/notice";
 
 export const metadata = { title: "Customer workspace | Cardboard Package", robots: { index: false, follow: false } };
 const route = "/buyer";
@@ -12,7 +13,7 @@ const field = (form: FormData, key: string) => String(form.get(key) ?? "");
 type Account = { company: string; country: string; requests: { id: string; state: string }[] };
 
 function finish(key: "error" | "notice", message: string): never {
-  const query = new URLSearchParams({ [key]: message.slice(0, 280) });
+  const query = new URLSearchParams({ [key]: sealNotice(message) });
   redirect(`${route}?${query}`);
 }
 
@@ -78,8 +79,8 @@ export default async function BuyerPage({ searchParams }: { searchParams: Promis
       <h1 className="font-display text-4xl font-semibold">Your packaging requests</h1>
       <form action={signOut}><button className="btn btn-line">Sign out</button></form>
     </div>
-    {q.error && <p role="alert" className="text-red-800">{q.error.slice(0, 280)}</p>}
-    {q.notice && <p role="status">{q.notice.slice(0, 280)}</p>}
+    {q.error && <p role="alert" className="text-red-800">{readNotice(q.error)}</p>}
+    {q.notice && <p role="status">{readNotice(q.notice, "Saved.")}</p>}
     {account ? <>
       <section className="rounded-lg border border-line p-4">
         <h2 className="font-display text-2xl">Conversations and deliveries</h2>

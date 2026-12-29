@@ -2,6 +2,7 @@ import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
+import { readNotice, sealNotice } from "@/lib/trade/notice";
 import { redirect } from "next/navigation";
 import { recordVersion, saveLegacy } from "@/lib/trade/legacy-actions";
 import { CBM_PER_40HC } from "@/lib/trade/catalog";
@@ -22,7 +23,7 @@ async function saveSettings(version: string, fd: FormData) {
   const settings = Object.fromEntries(keys.map(key => [key, fd.get(key) || null]));
   const error = await saveLegacy("pricing", {version, ...settings});
   revalidatePath("/console/admin/pricing");
-  redirect(`/console/admin/pricing?${error ? "saveError=" + encodeURIComponent(error) : "saved=1"}`);
+  redirect(`/console/admin/pricing?${error ? "saveError=" + encodeURIComponent(sealNotice(error)) : "saved=1"}`);
 }
 async function saveLanes(version: string, codes: string[], cities: string[], fd: FormData) {
   "use server";
@@ -33,7 +34,7 @@ async function saveLanes(version: string, codes: string[], cities: string[], fd:
   const origins = cities.map(city => ({city, rate:fd.get(`inland:${city}`) || null}));
   const error = await saveLegacy("freight", {version, lanes, origins});
   revalidatePath("/console/admin/pricing");
-  redirect(`/console/admin/pricing?${error ? "saveError=" + encodeURIComponent(error) : "saved=1"}`);
+  redirect(`/console/admin/pricing?${error ? "saveError=" + encodeURIComponent(sealNotice(error)) : "saved=1"}`);
 }
 
 export default async function Pricing({searchParams}: {searchParams: Promise<{saveError?: string; saved?: string}>}) {
@@ -55,7 +56,7 @@ export default async function Pricing({searchParams}: {searchParams: Promise<{sa
           Manage shipment-specific export quotations
         </Link>
       </PageHead>
-      {saveError && <Notice tone="bad">{saveError}</Notice>}{saved && <Notice tone="good">Pricing and freight settings saved.</Notice>}
+      {saveError && <Notice tone="bad">{readNotice(saveError)}</Notice>}{saved && <Notice tone="good">Pricing and freight settings saved.</Notice>}
       <PricingNotes cfr volume settingsLink={false} />
       <div className="space-y-6">
           <Panel className="max-w-2xl p-5">

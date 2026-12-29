@@ -25,6 +25,7 @@ You own this codebase. Keep it navigable, tested and documented. Start with [PRO
 | Shared backend code (DB, secrets, service roles, migrations) | `backend/core/` | [backend/core/README.md](backend/core/README.md) |
 | Multi-server readiness and issue register | `docs/architecture/MICROSERVICES_READINESS.md` | read before any scaling or deploy work |
 | Latest product acceptance and owner decisions | `docs/architecture/ACCEPTANCE_REPORT_2026-12-02.md` (benchmarks: `ACCEPTANCE_REPORT_2026-12-01.md`) | QA runs use `CARDBOARD_DISABLE_PROVIDERS=1` on a DB copy |
+| Security rules (sign-in, limits, headers, public routes) | `backend/core/context/access-and-limits.md`, `frontend/lib/trade/context/web-security.md` | read before adding a route, page or form |
 | Containers and per-role deploy | `deploy/`, `backend/Dockerfile`, `frontend/Dockerfile` | [deploy/README.md](deploy/README.md) |
 | Code graph (graphify) | `graphify-out/GRAPH_REPORT.md` | [docs/architecture/code-graph.md](docs/architecture/code-graph.md) |
 | Backend tests | `backend/tests/` | [backend/tests/README.md](backend/tests/README.md) |
@@ -65,7 +66,7 @@ cd frontend; npm run dev                          # http://localhost:3000
 .\scripts\stop-local-backend.ps1                  # stop the backend on :8000 (-Frontend for :3000)
 
 # Backend tests (run from backend/)
-cd backend; .venv312\Scripts\python -m pytest tests -q                       # all (816 tests, ~8 min)
+cd backend; .venv312\Scripts\python -m pytest tests -q                       # all (828 tests, ~8 min)
 cd backend; .venv312\Scripts\python -m pytest tests/test_buyer_rfq_intake.py -q   # one file
 cd backend; .venv312\Scripts\python -m pytest tests -q -k "matching"          # by name
 

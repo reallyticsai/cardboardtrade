@@ -65,12 +65,16 @@ await check("anonymous admin redirect", async () => {
   assert.match(page.url(), /\/login\?account=staff/);
 });
 
-await check("Admin login and main-screen Control Center button", async () => {
+await check("Admin login, alert bell and sidebar Control Center link", async () => {
   await page.getByLabel("Email").fill(process.env.ADMIN_EMAIL ?? "admin@qa.invalid");
   await page.getByLabel("Password").fill(process.env.ADMIN_PASSWORD ?? "qa-admin-pass");
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(/\/console$/);
-  await page.getByRole("link", { name: "Open AI Control Center", exact: true }).first().waitFor();
+  await page.getByTestId("console-sidebar-navigation").getByRole("link", { name: "AI Control Center", exact: true }).waitFor();
+  await page.getByTestId("alert-bell").click();
+  await page.getByRole("heading", { name: "Needs attention", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.getByRole("heading", { name: "Needs attention", exact: true }).count(), 0);
   assert.equal(pageErrors.length, 0, pageErrors.join("\n"));
 });
 
@@ -237,7 +241,7 @@ await check("Admin supplier blocking takes existing inventory offline", async ()
 
 await check("shared sidebar active, hover and keyboard states stay light", async () => {
   await page.goto(`${base}/console`, { waitUntil: "domcontentloaded" });
-  await page.getByRole("link", { name: "Open AI Control Center", exact: true }).first().click();
+  await page.getByTestId("console-sidebar-navigation").getByRole("link", { name: "AI Control Center", exact: true }).click();
   await page.waitForURL(/\/console\/admin\/agents$/);
   await page.waitForFunction(() => {
     const marker = document.querySelector('[data-nav-active="true"] [data-testid="nav-active-indicator"]');
@@ -309,7 +313,6 @@ await check("mobile sidebar opens and closes without horizontal overflow", async
   await p.getByLabel("Password").fill(process.env.ADMIN_PASSWORD ?? "qa-admin-pass");
   await p.getByRole("button", { name: "Sign in" }).click();
   await p.waitForURL(/\/console$/);
-  await p.getByRole("link", { name: "Open AI Control Center", exact: true }).first().click();
   const toggle = p.getByRole("button", { name: "Open navigation" });
   await toggle.click();
   const nav = p.getByTestId("console-sidebar-navigation");

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
+import { readNotice, sealNotice } from "@/lib/trade/notice";
 import { saveLegacy } from "@/lib/trade/legacy-actions";
 import { LINES, ORIGIN_CITIES } from "@/lib/trade/catalog";
 import { PageHead, Panel, Pill, Td, Th, fmtInt, statusTone } from "@/components/console/ui";
@@ -18,7 +19,7 @@ async function addVendor(fd: FormData) {
   const error = await saveLegacy("vendors", {name:field("name"),city:field("city") || "",website:field("website"),
     email:field("email"),phone:field("phone"),business_type:field("type") || "manufacturer",
     product_lines:fd.getAll("lines").map(String),notes:field("notes")});
-  redirect(`/console/vendors?${error ? "add=1&saveError=" + encodeURIComponent(error) : "saved=1"}`);
+  redirect(`/console/vendors?${error ? "add=1&saveError=" + encodeURIComponent(sealNotice(error)) : "saved=1"}`);
 }
 
 type Row = { id: number; code: string; name: string; city: string; status: string; am_name: string | null; source: string; portal: string; verification: string; products: number; approved_products: number; catalog_products: number; verified_lots: number; last_confirmed: string | null; duplicates: number[] };
@@ -36,7 +37,7 @@ export default async function Vendors({ searchParams }: { searchParams: Promise<
   const verification = pick(f.verification, ["not_submitted", "pending", "verified", "rejected", "changes_requested"]);
   const sort = pick(f.sort, ["name", "recent", "status", "lots", "confirmed"]) || "name";
   const keep: Record<string, string> = { q, status, source, portal: portalState, verification, sort };
-  const flash = <>{f.saveError && <Notice tone="bad">{f.saveError}</Notice>}{f.saved && <Notice tone="good">Record added.</Notice>}</>;
+  const flash = <>{f.saveError && <Notice tone="bad">{readNotice(f.saveError)}</Notice>}{f.saved && <Notice tone="good">Record added.</Notice>}</>;
   const head = (sub: string) => (
     <PageHead title="Suppliers" sub={sub}>
       {user.role === "admin" && <Link href="?add=1" className="btn btn-ink !h-10">Add supplier</Link>}

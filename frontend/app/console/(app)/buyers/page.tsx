@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/trade/auth";
+import { readNotice, sealNotice } from "@/lib/trade/notice";
 import { saveLegacy } from "@/lib/trade/legacy-actions";
 import { lanes } from "@/lib/trade/pricing";
 import { PageHead, Panel, Pill, Td, Th, fmtDate } from "@/components/console/ui";
@@ -21,7 +22,7 @@ async function addBuyer(fd: FormData) {
     min_order_pcs:field("min"),incoterm:field("incoterm") || "CFR",
     contact:{name:field("contact"),title:field("title"),email:field("email"),
       language:field("lang") || "EN",register:field("register") || "Formal"}});
-  redirect(`/console/buyers?${error ? "add=1&saveError=" + encodeURIComponent(error) : "saved=1"}`);
+  redirect(`/console/buyers?${error ? "add=1&saveError=" + encodeURIComponent(sealNotice(error)) : "saved=1"}`);
 }
 
 const PAGE = 25;
@@ -54,7 +55,7 @@ export default async function Buyers({ searchParams }: { searchParams: Promise<P
   return (
     <>
       <PageHead title="Buyers" sub="Buyer companies and their market eligibility.">{user.role === "admin" && <><Link href="/console/admin/agents/buyer-discovery" className="btn btn-line !h-10">Find buyers</Link><Link href="?add=1" className="btn btn-ink !h-10">Add buyer</Link></>}</PageHead>
-      {f.saveError && <Notice tone="bad">{f.saveError}</Notice>}{f.saved && <Notice tone="good">Record added.</Notice>}
+      {f.saveError && <Notice tone="bad">{readNotice(f.saveError)}</Notice>}{f.saved && <Notice tone="good">Record added.</Notice>}
       <SummaryStrip items={[
         { label: "Buyers", value: all.length },
         { label: "Eligible", value: all.filter((r) => r.eligibility.allowed).length, href: "?elig=eligible" },

@@ -1,7 +1,7 @@
 # Backend
 
 > The FastAPI service behind the admin console. It holds the supplier, buyer and operations "agents", and shares one SQLite database with the Next.js app.
-> Last verified against code: 2026-11-25
+> Last verified against code: 2026-12-29 (middleware and public routes; the rest 2026-11-25)
 
 ## What it is
 The backend is a Python FastAPI app. The Next.js console in `frontend/` calls it for all agent work. Both programs read and write the same database file, `frontend/data/trade.db`. See [docs/architecture/shared-db.md](../docs/architecture/shared-db.md).
@@ -63,7 +63,7 @@ Routes defined directly in `main.py`, with no sign-in needed:
 - `GET /runtime/email-operations` shows a contract number and recovery mode.
 - `GET /api/v1/agents` lists the agents. Entries for the supplier and buyer agents are marked as implemented. Entries contain descriptive metadata without demonstration metrics.
 
-Other things in `main.py`: a CORS rule that allows only `GET` from `localhost:3000` and `127.0.0.1:3000`; body-size limits for catalog and stock uploads; and an `X-Trade-Database` header on every response with the database fingerprint.
+Other things in `main.py`: a CORS rule that allows only `GET` from `localhost:3000` and `127.0.0.1:3000`; a 24 MB limit on every request body plus lower limits for catalog and stock uploads; no API map (`/docs`) unless `CARDBOARD_API_DOCS=1`; and an `X-Trade-Database` header on every response with the database fingerprint.
 
 ## Sign-in and roles
 - The Next.js app signs users in and sets a cookie called `cp_session`. It stores a row in the `sessions` table (token, user id, expiry).

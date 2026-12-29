@@ -117,9 +117,10 @@ def verify_webhook(raw,headers,secret=None,at=None):
     try:
         if abs((at or time.time())-int(stamp))>300:raise ValueError('Webhook timestamp expired')
         key=base64.b64decode(secret.removeprefix('whsec_'),validate=True)
+        if not key:raise ValueError('Webhook secret is empty')
     except (TypeError,ValueError):raise ValueError('Webhook authentication failed')
-    expected=base64.b64encode(hmac.new(key,identifier.encode()+b'.'+stamp.encode()+b'.'+raw,hashlib.sha256).digest()).decode()
-    if not any(hmac.compare_digest(expected,s.split(',',1)[-1]) for s in signature.split() if s.startswith('v1,')):
+    expected=base64.b64encode(hmac.new(key,identifier.encode()+b'.'+stamp.encode()+b'.'+raw,hashlib.sha256).digest())
+    if not any(hmac.compare_digest(expected,s.split(',',1)[-1].encode()) for s in signature.split() if s.startswith('v1,')):
         raise ValueError('Webhook authentication failed')
     return identifier
 

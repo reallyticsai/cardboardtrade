@@ -114,6 +114,18 @@ test("public enquiry limits and failed attachment cleanup on an isolated databas
     assert.equal(await fs.readFile(path.join(data, "files", attachment), "utf8"), "Product,Quantity\nCarton,10\n");
     assert.equal(copy.prepare("SELECT count(*) AS n FROM discovery_sources WHERE enquiry_id=?").get(id).n, 0);
 
+    // Only the saved file counts: the space of the failed enquiry above was given back.
+    const booked = copy.prepare("SELECT attempts FROM enquiry_request_limits WHERE visitor LIKE 'attachment-bytes%' ORDER BY visitor").all();
+    assert.deepEqual(booked.map((row) => row.attempts), [27, 27]);
+    copy.prepare("UPDATE enquiry_request_limits SET attempts=? WHERE visitor LIKE 'attachment-bytes|%'").run(100 * 1024 * 1024 - 5);
+    copy.prepare("DELETE FROM enquiry_request_limits WHERE visitor NOT LIKE 'attachment-bytes%'").run(); // a new 15 minutes
+    assert.equal((await post(withAttachment())).status, 503, "this visitor used their share");
+    assert.equal((await post(withAttachment(), "192.0.2.12")).status, 200, "other visitors can still attach files");
+    copy.prepare("UPDATE enquiry_request_limits SET attempts=? WHERE visitor='attachment-bytes'").run(500 * 1024 * 1024 - 5);
+    assert.equal((await post(withAttachment(), "192.0.2.13")).status, 503, "the shared space is used up");
+    assert.equal((await post(enquiry(), "192.0.2.13")).status, 200, "enquiries without files still work");
+    assert.equal(count(), baseline + 3);
+
     const body = new ReadableStream({
       start(controller) {
         const chunk = new Uint8Array(1024 * 1024);
@@ -124,7 +136,7 @@ test("public enquiry limits and failed attachment cleanup on an isolated databas
     const oversized = await fetch(endpoint, { method: "POST", body, duplex: "half",
       headers: { "Content-Type": "multipart/form-data; boundary=qa", "X-Forwarded-For": "192.0.2.11" } });
     assert.equal(oversized.status, 413);
-    assert.equal(count(), baseline + 1);
+    assert.equal(count(), baseline + 3);
 
     const malformed = () => new FormData();
     const outcomes = await Promise.all(Array.from({ length: 7 }, (_, index) =>
@@ -139,11 +151,11 @@ test("public enquiry limits and failed attachment cleanup on an isolated databas
     for (const index of [1, 2]) {
       assert.equal((await post(malformed(), "192.0.2." + index)).status, 400);
     }
-    assert.equal(copy.prepare("SELECT count(*) AS n FROM enquiry_request_limits WHERE visitor<>'shared'").get().n, 3);
-    copy.prepare("UPDATE enquiry_request_limits SET attempts=59 WHERE visitor='shared'").run();
+    assert.equal(copy.prepare("SELECT count(*) AS n FROM enquiry_request_limits WHERE visitor<>'shared' AND visitor NOT LIKE 'attachment-bytes%'").get().n, 5);
+    copy.prepare("UPDATE enquiry_request_limits SET attempts=299 WHERE visitor='shared'").run();
     assert.equal((await post(malformed(), "192.0.2.1")).status, 400);
     assert.equal((await post(malformed(), "192.0.2.2")).status, 429);
-    assert.equal(count(), baseline + 1);
+    assert.equal(count(), baseline + 3);
     assert.deepEqual(copy.pragma("integrity_check"), [{ integrity_check: "ok" }]);
     assert.deepEqual(copy.pragma("foreign_key_check"), []);
   } finally {

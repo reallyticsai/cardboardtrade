@@ -25,5 +25,5 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path: s
   }
   const name = path.basename(abs).replace(/^[0-9a-f]{12}-/, "");
   const type = /\.xlsx$/i.test(name) ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : /\.eml$/i.test(name) ? "message/rfc822" : /\.pdf$/i.test(name) ? "application/pdf" : /\.(png|jpe?g|webp)$/i.test(name) ? `image/${name.split(".").pop()!.replace("jpg", "jpeg")}` : /\.txt$/i.test(name) ? "text/plain; charset=utf-8" : "application/octet-stream";
-  return new NextResponse(fs.readFileSync(abs), { headers: { "content-type": type, "content-disposition": `attachment; filename="${name}"` } });
+  return new NextResponse(fs.readFileSync(abs), { headers: { "content-type": type, "content-disposition": `attachment; filename="${name.replace(/[^\w.\- ]+/g, "_")}"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
 }

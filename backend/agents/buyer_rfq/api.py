@@ -20,6 +20,14 @@ def admin(request:Request,cp_session:Optional[str]=Cookie(default=None)):
     if request.method!='GET' and row['role']!='admin':raise HTTPException(403,'Admin access required')
     return row
 
+# Sales staff see only requests linked to a buyer they manage, or whose conversation is assigned to them. Admins see all of them.
+OWN="""(EXISTS(SELECT 1 FROM buyer_rfq_workflow x JOIN buyers b ON b.id=x.buyer_id WHERE x.rfq_id=r.id AND b.am_user_id=?)
+    OR EXISTS(SELECT 1 FROM buyer_portal_request_staff p WHERE p.rfq_id=r.id AND p.user_id=?))"""
+def own(user):return ('1=1',()) if user['role']=='admin' else (OWN,(user['id'],user['id']))
+def visible(c,rfq_id,user):
+    clause,values=own(user)
+    if not c.execute(f'SELECT 1 FROM buyer_rfqs r WHERE r.id=? AND {clause}',(rfq_id,*values)).fetchone():raise HTTPException(404,'RFQ not found')
+
 router=APIRouter(prefix='/api/v1/buyer-rfq',dependencies=[Depends(admin)])
 class Create(BaseModel):
     source_id:str=Field(min_length=1,max_length=200)
@@ -53,25 +61,28 @@ class Reply(BaseModel):
 @router.get('/settings')
 def settings():return {'formats':['csv','xlsx','pdf'],'max_bytes':MAX_FILE_BYTES,'email_mode':'local export only','gemini_enabled':False,'states':list(TRANSITIONS)}
 @router.get('/options')
-def options():
+def options(user=Depends(admin)):
     with connection() as c:
         from agents.buyer_discovery.geography import buyer_market
         buyers=[]
-        for r in c.execute('SELECT id,name,country,is_demo,status FROM buyers ORDER BY name'):
+        everyone=user['role']=='admin'
+        for r in c.execute('SELECT id,name,country,is_demo,status FROM buyers WHERE ? OR am_user_id=? ORDER BY name',(everyone,user['id'])):
             allowed,reason,_=buyer_market(r['country'])
             buyers.append({'id':r['id'],'name':r['name'],'country':r['country'],'demo':bool(r['is_demo']),'status':r['status'],'eligible':bool(allowed) and not r['is_demo'] and r['status']!='blocked','reason':reason if not allowed else 'Demo buyer: matching needs a genuine buyer' if r['is_demo'] else 'Buyer is blocked' if r['status']=='blocked' else ''})
-        return {'buyers':buyers,'enquiries':[dict(r) for r in c.execute('SELECT id,company FROM enquiries ORDER BY received_at DESC LIMIT 100')]}
+        return {'buyers':buyers,'enquiries':[dict(r) for r in c.execute('SELECT id,company FROM enquiries ORDER BY received_at DESC LIMIT 100')] if everyone else []}
 @router.get('/summary')
-def summary():
+def summary(user=Depends(admin)):
     with connection() as c:
-        total=c.execute('SELECT count(*) FROM buyer_rfqs').fetchone()[0]
-        states={r['state']:r['n'] for r in c.execute("SELECT COALESCE(w.state,'Received') state,count(*) n FROM buyer_rfqs r LEFT JOIN buyer_rfq_workflow w ON w.rfq_id=r.id GROUP BY 1")}
-        return {'counts':{'total':total,'awaiting_extraction':states.get('Received',0),'awaiting_review':states.get('Needs Review',0),'extraction_failed':c.execute("SELECT count(*) FROM buyer_rfqs WHERE extraction_status='Failed'").fetchone()[0],'approved_requirement_sets':c.execute("SELECT count(*) FROM buyer_rfq_extractions WHERE status='Approved'").fetchone()[0]},'states':states}
+        clause,values=own(user)
+        total=c.execute(f'SELECT count(*) FROM buyer_rfqs r WHERE {clause}',values).fetchone()[0]
+        states={r['state']:r['n'] for r in c.execute(f"SELECT COALESCE(w.state,'Received') state,count(*) n FROM buyer_rfqs r LEFT JOIN buyer_rfq_workflow w ON w.rfq_id=r.id WHERE {clause} GROUP BY 1",values)}
+        return {'counts':{'total':total,'awaiting_extraction':states.get('Received',0),'awaiting_review':states.get('Needs Review',0),'extraction_failed':c.execute(f"SELECT count(*) FROM buyer_rfqs r WHERE extraction_status='Failed' AND {clause}",values).fetchone()[0],'approved_requirement_sets':c.execute(f"SELECT count(*) FROM buyer_rfq_extractions e JOIN buyer_rfqs r ON r.id=e.rfq_id WHERE e.status='Approved' AND {clause}",values).fetchone()[0]},'states':states}
 @router.get('/rfqs')
-def listing(page:int=Query(1,ge=1)):
+def listing(page:int=Query(1,ge=1),user=Depends(admin)):
     with connection() as c:
-        rows=c.execute("SELECT r.*,COALESCE(w.state,'Received') lifecycle,w.buyer_id linked_buyer_id FROM buyer_rfqs r LEFT JOIN buyer_rfq_workflow w ON w.rfq_id=r.id ORDER BY r.created_at DESC LIMIT 20 OFFSET ?",((page-1)*20,)).fetchall()
-        return {'items':[dict(r) for r in rows],'page':page,'total':c.execute('SELECT count(*) FROM buyer_rfqs').fetchone()[0]}
+        clause,values=own(user)
+        rows=c.execute(f"SELECT r.*,COALESCE(w.state,'Received') lifecycle,w.buyer_id linked_buyer_id FROM buyer_rfqs r LEFT JOIN buyer_rfq_workflow w ON w.rfq_id=r.id WHERE {clause} ORDER BY r.created_at DESC LIMIT 20 OFFSET ?",(*values,(page-1)*20)).fetchall()
+        return {'items':[dict(r) for r in rows],'page':page,'total':c.execute(f'SELECT count(*) FROM buyer_rfqs r WHERE {clause}',values).fetchone()[0]}
 @router.post('/rfqs')
 def create(p:Create,user=Depends(admin)):
     data={'id':p.source_id,'company':p.company,'email':p.email,'message':p.message,'attachments':[]}
@@ -82,7 +93,12 @@ def create(p:Create,user=Depends(admin)):
     rfq=intake_enquiry(connection,data,user['id'])
     return auto_extract_enquiry(connection,rfq,user['id']) if p.enquiry_id else rfq
 @router.get('/rfqs/{rfq_id}')
-def detail(rfq_id:str):
+def read(rfq_id:str,user=Depends(admin)):
+    with connection() as c:visible(c,rfq_id,user)
+    data=detail(rfq_id)
+    if user['role']!='admin':data['duplicates']=[]  # they can belong to other buyers
+    return data
+def detail(rfq_id):
     with connection() as c:
         state=workflow(c,rfq_id)
         rows=c.execute('SELECT * FROM buyer_rfq_extractions WHERE rfq_id=? ORDER BY id DESC',(rfq_id,)).fetchall()
@@ -100,6 +116,7 @@ def upload(rfq_id:str,file:UploadFile=File(...),user=Depends(admin)):
     try:kind=validate_attachment(file.filename or '',content)
     except ValueError as exc:raise HTTPException(422,str(exc))
     allowed={'csv':{'text/csv','application/csv','application/vnd.ms-excel','application/octet-stream'},'xlsx':{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/octet-stream'},'pdf':{'application/pdf','application/octet-stream'}}
+    if kind not in allowed:raise HTTPException(422,'Upload a CSV, XLSX or PDF file')
     if file.content_type not in allowed[kind]:raise HTTPException(422,'MIME type does not match supported format')
     digest=attachment_hash(content)
     with connection() as c:
@@ -126,9 +143,9 @@ def upload(rfq_id:str,file:UploadFile=File(...),user=Depends(admin)):
     return detail(rfq_id)
 
 @router.get('/rfqs/{rfq_id}/extractions/{extraction_id}/source')
-def source(rfq_id:str,extraction_id:int):
+def source(rfq_id:str,extraction_id:int,user=Depends(admin)):
     with connection() as c:
-        workflow(c,rfq_id)
+        workflow(c,rfq_id);visible(c,rfq_id,user)
         row=c.execute('SELECT attachment_hash,attachment_name FROM buyer_rfq_extractions WHERE id=? AND rfq_id=?',(extraction_id,rfq_id)).fetchone()
     if not row:raise HTTPException(404,'Extraction not found')
     suffix=Path(row['attachment_name']).suffix.lower()

@@ -12,9 +12,10 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import AwareDatetime, Field
 
 from agents.operations import quote_pilot
+from agents.supplier_stock_monitor.attachments import scan_bytes, scan_required
 from core.auth import require_console
 from core.db import connection, now
-from .portal import Input, principal, ready, router
+from .portal import Input, principal, ready, router, writer
 from .review import event
 
 staff_router = APIRouter(prefix='/api/v1/buyer-rfq/deal-threads')
@@ -219,7 +220,7 @@ def write_event(rfq_id, who, kind, body, *, is_staff=False):
 
 
 @router.post('/requests/{rfq_id}/messages', status_code=201)
-def buyer_message(rfq_id: str, body: Message, actor=Depends(principal)):
+def buyer_message(rfq_id: str, body: Message, actor=Depends(writer('message', 40))):
     return write_event(rfq_id, actor, 'message', body)
 
 
@@ -229,7 +230,7 @@ def staff_message(rfq_id: str, body: Message, actor=Depends(staff_user)):
 
 
 @router.post('/requests/{rfq_id}/appointments', status_code=201)
-def buyer_appointment(rfq_id: str, body: Appointment, actor=Depends(principal)):
+def buyer_appointment(rfq_id: str, body: Appointment, actor=Depends(writer('appointment', 20))):
     return write_event(rfq_id, actor, 'appointment_requested', body)
 
 
@@ -250,6 +251,14 @@ class Document(Input):
 
 
 def save_document(rfq_id, body, actor, *, is_staff):
+    try:
+        content = b64decode(body.content, validate=True)
+        if content.startswith(b'%PDF-') and len(content) <= MAX_DOCUMENT_BYTES:
+            scan_bytes(content, 'pdf', scan_required('UPLOAD_REQUIRE_MALWARE_SCAN'))  # before the database lock
+    except Base64Error:
+        content = b''  # refused below, after the access check
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
     with connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
         deal(conn, rfq_id, **({'staff': actor} if is_staff else {'buyer_id': actor['id']}))
@@ -263,10 +272,6 @@ def save_document(rfq_id, body, actor, *, is_staff):
         total = conn.execute('SELECT count(*) FROM buyer_portal_documents WHERE rfq_id=?', (rfq_id,)).fetchone()[0]
         if total >= 20:
             raise HTTPException(409, 'This conversation already holds 20 documents')
-        try:
-            content = b64decode(body.content, validate=True)
-        except (Base64Error, ValueError):
-            raise HTTPException(422, 'Choose a PDF file') from None
         if not body.name.lower().endswith('.pdf') or not content.startswith(b'%PDF-') or len(content) > MAX_DOCUMENT_BYTES:
             raise HTTPException(422, 'Choose a PDF no larger than 5 MB')
         name = re.sub(r'[^A-Za-z0-9._ -]', '_', body.name).strip('. ') or 'document.pdf'
@@ -290,7 +295,7 @@ def download_document(rfq_id, document_id, actor, *, is_staff):
 
 
 @router.post('/requests/{rfq_id}/documents', status_code=201)
-def buyer_share_document(rfq_id: str, body: Document, actor=Depends(principal)):
+def buyer_share_document(rfq_id: str, body: Document, actor=Depends(writer('document', 20))):
     return save_document(rfq_id, body, actor, is_staff=False)
 
 
