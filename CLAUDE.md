@@ -26,6 +26,7 @@ You own this codebase. Keep it navigable, tested and documented. Start with [PRO
 | Multi-server readiness and issue register | `docs/architecture/MICROSERVICES_READINESS.md` | read before any scaling or deploy work |
 | Latest product acceptance and owner decisions | `docs/architecture/ACCEPTANCE_REPORT_2026-12-02.md` (benchmarks: `ACCEPTANCE_REPORT_2026-12-01.md`) | QA runs use `CARDBOARD_DISABLE_PROVIDERS=1` on a DB copy |
 | Containers and per-role deploy | `deploy/`, `backend/Dockerfile`, `frontend/Dockerfile` | [deploy/README.md](deploy/README.md) |
+| AWS staging and automatic deploy (push to `main`) | `deploy/aws/`, `.github/workflows/deploy.yml` | [deploy/aws/README.md](deploy/aws/README.md) |
 | Code graph (graphify) | `graphify-out/GRAPH_REPORT.md` | [docs/architecture/code-graph.md](docs/architecture/code-graph.md) |
 | Backend tests | `backend/tests/` | [backend/tests/README.md](backend/tests/README.md) |
 | Buyer shared layer | `backend/buyer_foundation/` | [README](backend/buyer_foundation/README.md) |

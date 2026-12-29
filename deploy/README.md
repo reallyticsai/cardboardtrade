@@ -1,14 +1,15 @@
 # Deploy
 
 The release targets Python 3.12 and Node.js 24. Docker execution still requires
-acceptance on the Linux target. See the [deployment handover](../deliverables/deployment/DEPLOYMENT_HANDOVER.md).
+broader acceptance on the Linux target. The images were first built and run on
+Linux on 2026-12-28 (see [AWS staging](aws/README.md)). See the [deployment handover](../deliverables/deployment/DEPLOYMENT_HANDOVER.md).
 
 | File | What it is |
 |---|---|
 | `../backend/Dockerfile` | One backend image. Each container chooses its role with env vars. |
 | `../frontend/Dockerfile` | Website and console. Build it from the repo root. |
 | `compose.single-host.yml` | Stage 1: one machine, store processes with optional research sharing one data volume. |
-
+| `aws/` | Private EC2 staging server: setup, install and connect scripts. See [aws/README.md](aws/README.md). |
 
 **Local live restart:** see [RESTART_PROCEDURE.md](RESTART_PROCEDURE.md) for the coordinated frontend and backend restart, with backup, migration, checks and rollback.
 

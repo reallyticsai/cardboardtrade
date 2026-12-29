@@ -1,0 +1,22 @@
+{
+	admin off
+	# UDP 443 is closed, so do not offer HTTP/3.
+	servers {
+		protocols h1 h2
+	}
+}
+{$SITE_ADDRESS} {
+	# Staging: keep it out of search engines.
+	header X-Robots-Tag "noindex, nofollow"
+
+	# Only the version id and ok/failed. GitHub Actions reads it.
+	handle /__release {
+		root * /srv/gate
+		rewrite * /release.txt
+		header Cache-Control no-store
+		file_server
+	}
+	handle {
+		reverse_proxy frontend:3000
+	}
+}
