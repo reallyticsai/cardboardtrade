@@ -42,7 +42,7 @@ SSM "Run Command" returns AccessDenied on this server since 2026-12-29 (cause un
 
 ## Automatic updates from GitHub
 
-1. Open a pull request into `main` and add a reviewer. `ci.yml` runs lint, typecheck and all tests.
+1. Open a pull request into `main`. GitHub adds the reviewer from `.github/CODEOWNERS` (`muhammadd7`). `ci.yml` runs lint, typecheck and all tests.
 2. The reviewer approves and merges. Nobody can approve their own pull request.
 3. `deploy.yml` checks that the pull request was approved and `CI passed` was green. A direct push to `main` stops here.
 4. It builds both images, stores them in ECR and writes the version to `s3://cardboard-staging-releases-552883520430/deploy/current`.
