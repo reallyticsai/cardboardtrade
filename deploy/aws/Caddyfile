@@ -20,3 +20,7 @@
 		reverse_proxy frontend:3000
 	}
 }
+# One official address: the app checks where form submissions come from.
+www.cardboardpackage.com {
+	redir https://cardboardpackage.com{uri} 308
+}

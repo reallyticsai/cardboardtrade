@@ -26,24 +26,29 @@ powershell -ExecutionPolicy Bypass -File deploy\aws\connect.ps1 -ShowAdminLogin 
 
 Stop the local app first if it already uses port 3000. `TOKEN_EXPIRED` at login can mean the PC clock is wrong.
 
-## Team link (live since 2026-12-29)
+## Web address (live since 2026-12-30)
 
-`https://3-24-63-152.sslip.io`, fixed IP `3.24.63.152`, HTTPS (`compose.https.yml`, `Caddyfile`).
-The owner removed the shared team password on 2026-12-29, so anyone with the link can see the public site. The console and
-portals still need their own sign-in. sslip.io is a free outside DNS service.
+`https://cardboardpackage.com` is the official address. `www` forwards to it. `https://3-24-63-152.sslip.io` still works and
+GitHub Actions uses it for the version check, but the app only trusts form submissions from the official address in some places.
+Fixed IP `3.24.63.152`, HTTPS by Caddy in Docker (`compose.https.yml`, `Caddyfile`).
 
-To move to `staging.cardboardpackage.com`: add an A record to the fixed IP at Namecheap, then run
-`/opt/cardboard/aws/enable-https.sh staging.cardboardpackage.com` on the server.
-
-The app now expects the team link as its address, so some actions may be refused through `http://localhost:3000`.
-By hand, always pass all three Compose files (see `pull-release.sh`).
+- No shared password since 2026-12-29 (owner's request). The console and portals need their own sign-in.
+- Hidden from search engines (`X-Robots-Tag` in `Caddyfile`) until the owner says the site is ready for the public.
+- DNS is at Namecheap: A record `@`. Its **HTTPS switch must stay OFF**. ON sends visitors through Namecheap's proxy and causes a redirect loop.
+- Change addresses: `/opt/cardboard/aws/enable-https.sh cardboardpackage.com 3-24-63-152.sslip.io`. It keeps `.bak` copies in `/opt/cardboard/config`.
+- By hand, always pass all three Compose files (see `pull-release.sh`).
 
 SSM "Run Command" returns AccessDenied on this server since 2026-12-29 (cause unknown). Interactive sessions work.
 
 ## Automatic updates from GitHub
 
-`.github/workflows/deploy.yml` runs lint, typecheck and tests on every pull request and push to `main`. A push to `main` then
-builds both images, stores them in ECR and writes the version to `s3://cardboard-staging-releases-552883520430/deploy/current`.
+1. Open a pull request into `main` and add a reviewer. `ci.yml` runs lint, typecheck and all tests.
+2. The reviewer approves and merges. Nobody can approve their own pull request.
+3. `deploy.yml` checks that the pull request was approved and `CI passed` was green. A direct push to `main` stops here.
+4. It builds both images, stores them in ECR and writes the version to `s3://cardboard-staging-releases-552883520430/deploy/current`.
+
+GitHub also needs a branch rule on `main`: require a pull request, 1 approval, the `CI passed` check and an up-to-date branch.
+
 `pull-release.sh` on the server checks that file every minute (`cardboard-deploy.timer`), stops the app briefly, runs the
 migrate step (which keeps a verified database backup) and starts the new version. If it is not healthy, the previous images
 come back. The database is not rolled back. Result: `/__release` on the site, details in `/opt/cardboard/deploy.log`.
