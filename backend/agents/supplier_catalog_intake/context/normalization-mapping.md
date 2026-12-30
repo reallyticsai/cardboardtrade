@@ -22,7 +22,7 @@ Different suppliers name their columns differently. This part matches column nam
 | `normalization.py:normalize` | Cleaning and unit conversion |
 | `normalization.py:validate` | Final errors and warnings |
 | `normalization.py:identity` | Duplicate-detection hash |
-| `normalization.py:taxonomy` | Reads the category list from `frontend/lib/trade/catalog.ts` |
+| `normalization.py:taxonomy` | The category list. A test keeps it the same as `frontend/lib/trade/catalog.ts`, which the backend image does not contain |
 | `api.py:job_action` (`remap`) | Saves a new column mapping |
 
 ## Data it reads and writes

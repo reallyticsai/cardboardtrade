@@ -68,9 +68,11 @@ async def searxng_search(query):
     return results
 
 
-# DuckDuckGo locale (kl) for each target country. Countries DuckDuckGo has no locale for use the worldwide one.
+# DuckDuckGo locale (kl) for each target country. SerpApi answers HTTP 400 for a locale it does not list
+# (https://serpapi.com/duckduckgo-regions.json). It lists none for the Gulf countries in English, so they use the
+# worldwide one; the query itself names the country.
 LOCALES = {
-    'AE': 'ae-en', 'SA': 'sa-en', 'QA': 'qa-en', 'KW': 'kw-en', 'BH': 'bh-en', 'OM': 'om-en', 'US': 'us-en',
+    'US': 'us-en',
     'DE': 'de-de', 'NL': 'nl-nl', 'FR': 'fr-fr', 'IT': 'it-it', 'ES': 'es-es', 'PL': 'pl-pl',
     'AT': 'at-de', 'BE': 'be-fr', 'BG': 'bg-bg', 'CZ': 'cz-cs', 'DK': 'dk-da', 'EE': 'ee-et', 'FI': 'fi-fi', 'GR': 'gr-el',
     'HR': 'hr-hr', 'HU': 'hu-hu', 'IE': 'ie-en', 'LT': 'lt-lt', 'LV': 'lv-lv', 'PT': 'pt-pt', 'RO': 'ro-ro', 'SE': 'se-sv',

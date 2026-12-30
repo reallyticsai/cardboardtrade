@@ -4,15 +4,32 @@ import json
 import re
 import datetime as dt
 from decimal import Decimal, InvalidOperation
-from pathlib import Path
 from typing import Optional, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+# The same list as PRODUCT_LINES in frontend/lib/trade/catalog.ts. The backend image does not contain the website's
+# files, so it needs its own copy. test_catalog_intake.py fails when the two lists differ.
+PRODUCT_LINES = (
+    ('TV Box', 'Electronic Appliances'),
+    ('Refrigerator', 'Electronic Appliances'),
+    ('Air Conditioners', 'Electronic Appliances'),
+    ('Laptop', 'Electronic Appliances'),
+    ('Iron Box', 'Electronic Appliances'),
+    ('Pizza', 'Food & Beverages'),
+    ('Fruit & Vegetable Crates', 'Food & Beverages'),
+    ('Liquid / Milk Box', 'Food & Beverages'),
+    ('Ration Box', 'Cartons'),
+    ('Shipping Box', 'Cartons'),
+    ('Universal Carton', 'Cartons'),
+    ('Paper Bag', 'Paper Products'),
+    ('Shopping Bag', 'Paper Products'),
+    ('Beverages', 'Paper Products'),
+)
+
+
 def taxonomy():
-    # Read the existing inventory taxonomy; never maintain a second category list.
-    text = (Path(__file__).resolve().parents[3] / 'frontend/lib/trade/catalog.ts').read_text(encoding='utf-8')
-    return re.findall(r'\{ line: "([^"]+)", family: "([^"]+)"', text)
+    return list(PRODUCT_LINES)
 
 
 class Product(BaseModel):
