@@ -50,6 +50,7 @@ def load_app(monkeypatch, tmp_path, **env):
 
 
 def test_every_route_needs_a_signed_in_user(tmp_path, monkeypatch):
+    monkeypatch.setenv('STOCK_WEBHOOK_SECRET', 'whsec_dGVzdA==')
     monkeypatch.delenv('CARDBOARD_SERVICES', raising=False)
     monkeypatch.delenv('CARDBOARD_API_DOCS', raising=False)
     app = load_app(monkeypatch, tmp_path)
