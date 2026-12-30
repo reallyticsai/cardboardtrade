@@ -129,7 +129,7 @@ export default async function SupplierEnquiry({ params, searchParams }: { params
           {a.status === "Approved" ? (
             linked_vendor ? <div className="grid gap-2 text-sm">
               <p>Linked to <Link className="underline" href={`/console/vendors/${linked_vendor.id}`}>{linked_vendor.name}</Link>.</p>
-              {invitation ? <p>Latest invitation: <b>{invitation.consumed_at ? "accepted" : invitation.revoked_at ? "revoked" : inviteLive ? "sent" : "expired"}</b>. <Link className="underline" href={`/console/supplier-invitations/${invitation.id}`}>View delivery history</Link></p> : <p className="text-stone">No invitation has been sent yet.</p>}
+              {invitation ? <p>Latest invitation: <b>{invitation.consumed_at ? "accepted" : invitation.revoked_at ? "revoked" : inviteLive ? "active" : "expired"}</b>. <Link className="underline" href={`/console/supplier-invitations/${invitation.id}`}>View delivery history</Link></p> : <p className="text-stone">No invitation has been created yet.</p>}
               {!invitation?.consumed_at && <Link className="btn btn-ink !h-9 !px-3 text-sm justify-self-start" href={`/console/supplier-invitations/new?application=${a.id}`}>{inviteLive ? "Resend invitation" : "Invite supplier"}</Link>}
             </div> : <div className="grid gap-2 text-sm">
               <p>This application is approved. Preview the invitation, then send it. A supplier account is opened when you send.</p>

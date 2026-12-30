@@ -26,9 +26,9 @@ Code is in `workspace.py` (same router as `portal.py`, prefix `/api/v1/supplier-
 Decisions still go through `POST /admin/vendors/{id}/review`. That keeps the Operations policy check. Nothing in the workspace verifies by itself.
 
 ## Rules worth knowing
-- Invitation states: pending, sent, delivered, delayed, failed, accepted, expired, revoked. Resend revokes the previous link.
+- Invitation states: pending, test only (mock mode, nothing was emailed), sent, delivered, delayed, failed, accepted, expired, revoked. Resend revokes the previous link.
 - Who can be invited is decided in one place, `portal.invite_blockers` (D-007). An admin approval and evidence of a Pakistani location are both needed. Both send endpoints and the preview use it.
-- Delivery: `SUPPLIER_EMAIL_MODE` unset with `STOCK_EMAIL_MODE=mock` writes a `.eml` into `outbox/stock-monitor` next to the database. `test` skips delivery. `resend` is the only live mode and needs SEND LIVE per send.
+- Delivery: `SUPPLIER_EMAIL_MODE` unset with `STOCK_EMAIL_MODE=mock` writes a `.eml` into `outbox/stock-monitor` next to the database. `test` skips delivery. `resend` is the only live mode and needs SEND LIVE per send. It has its own switches, so stock emails can stay in mock mode: `SUPPLIER_LIVE_SEND_AUTHORIZATION=authorized`, `STOCK_RESEND_DOMAIN_VERIFIED=true` and `RESEND_API_KEY` as a process variable. They work with `CARDBOARD_DISABLE_PROVIDERS=1`. If one is missing, the send is refused with the reason and the old link keeps working.
 - Verified stock means (`portal.eligible_stock`, D-006): the company and a document approved by an admin, the product and the stock lot approved, approval matches the current company and product versions, a verified email, a non-suspended account, a Pakistani facility address, ready stock, quantity and price above zero, price valid today, confirmed in the last 7 days.
 - The directory loads all suppliers and filters in Python. That is fine for hundreds of suppliers; move to SQL paging if it grows to many thousands.
 - Table `supplier_review_assignments` is new. Run `python -m agents.supplier_discovery.portal_migration --database <trade.db>` once. Without it the queue works and assignment returns a clear 503.

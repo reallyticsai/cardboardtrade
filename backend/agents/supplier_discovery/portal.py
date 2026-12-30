@@ -265,7 +265,21 @@ def deliver(payload, identifier, authorization):
         return {'id': 'mock-' + identifier, 'status': 'Test accepted', 'outbox_file': name}
     if os.getenv('CARDBOARD_RECOVERY_MODE') == '1' or mode != 'resend':
         raise HTTPException(503, 'Supplier email delivery is disabled')
-    return mail.ResendOutbound().submit(payload, 'supplier-access-' + identifier, authorization)
+    return mail.ResendOutbound().submit_supplier_access(payload, 'supplier-access-' + identifier, authorization)
+
+
+def require_delivery(authorization):
+    """Refuse with the reason before anything is saved, so a send that cannot work never cancels the supplier's old link."""
+    mode = email_mode()
+    if mode in ('test', 'mock'):
+        return
+    if os.getenv('CARDBOARD_RECOVERY_MODE') == '1' or mode != 'resend':
+        raise HTTPException(503, 'Supplier email delivery is disabled')
+    blockers = mail.supplier_access_blockers()
+    if blockers:
+        raise HTTPException(503, 'Live supplier email is not set up: ' + '; '.join(blockers) + '.')
+    if authorization != 'SEND LIVE':
+        raise HTTPException(409, 'Type SEND LIVE to confirm a real email.')
 
 
 def invite_blockers(conn, vendor_id):
@@ -299,6 +313,8 @@ def invite_blockers(conn, vendor_id):
 def send_access(vendor_id, purpose, actor, authorization, resend=False, *, assigned_actor=None, manual=False):
     token = secrets.token_urlsafe(32)
     url = token_url(purpose, token)
+    if not manual:
+        require_delivery(authorization)
     identifier = uuid4().hex
     with connection() as conn:
         ready(conn)

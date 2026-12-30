@@ -4,7 +4,7 @@ import { EmptyState, ErrorState, FilterBar, FilterField, Pagination, StatusBadge
 import { Flash, Section, smallBtn } from "@/components/console/supplier-ui";
 import { requireUser } from "@/lib/trade/auth";
 import { portal } from "@/lib/trade/supplier-portal";
-import { attempt, cleanMessage, finish, portalGet, toInt } from "@/lib/trade/supplier-workspace";
+import { attempt, cleanMessage, finish, inviteMessage, portalGet, toInt } from "@/lib/trade/supplier-workspace";
 
 export const metadata = { title: "Invitations" };
 
@@ -17,7 +17,7 @@ async function resend(vendorId: string, form: FormData) {
   await requireUser("admin");
   if (!/^\d{1,12}$/.test(vendorId)) return;
   const outcome = await attempt(portal(`/admin/vendors/${vendorId}/invite`, { resend: true, authorization: String(form.get("authorization") ?? "") }, "admin"));
-  finish("/console/supplier-invitations", outcome, "A new invitation was sent. The previous link no longer works.");
+  finish("/console/supplier-invitations", outcome, inviteMessage(outcome, "A new invitation was sent. The previous link no longer works."));
 }
 
 async function revoke(vendorId: string, form: FormData) {
@@ -50,7 +50,7 @@ export default async function SupplierInvitations({ searchParams }: { searchPara
     {head}
     <Flash ok={f.ok ? cleanMessage(f.ok, "Saved.") : undefined} err={f.err ? cleanMessage(f.err) : undefined} />
     <p className="mb-4 rounded-[8px] border border-line bg-bone px-4 py-2.5 text-[13px]">
-      Delivery mode: <b>{d.mode === "mock" || d.mode === "test" ? "mock (no real email is sent; messages are written to the local outbox folder)" : d.mode === "resend" ? "live provider (each send needs the SEND LIVE confirmation)" : "disabled (invitations cannot be sent)"}</b>
+      Delivery mode: <b>{d.mode === "mock" || d.mode === "test" ? "test mode (no real email is sent; messages are only saved on the server)" : d.mode === "resend" ? "live provider (each send needs the SEND LIVE confirmation)" : "disabled (invitations cannot be sent)"}</b>
     </p>
     <SummaryStrip items={[
       { label: "All invitations", value: d.total, href: "/console/supplier-invitations" },
@@ -83,10 +83,10 @@ export default async function SupplierInvitations({ searchParams }: { searchPara
     <Panel className="overflow-x-auto">
       {d.items.length === 0 ? <EmptyState title={q || state ? "No invitations match these filters" : "No invitations sent yet"}>Sent invitations and their delivery history are listed here.</EmptyState> : (
         <table className="w-full text-left">
-          <thead><tr><Th>Supplier</Th><Th>Recipient</Th><Th>State</Th><Th>Channel</Th><Th>Sent</Th><Th>Expires</Th><Th>Actions</Th></tr></thead>
+          <thead><tr><Th>Supplier</Th><Th>Recipient</Th><Th>State</Th><Th>Channel</Th><Th>Created</Th><Th>Expires</Th><Th>Actions</Th></tr></thead>
           <tbody>{d.items.map((r) => {
-            const active = ["pending", "sent", "delivered", "delayed", "failed", "expired"].includes(r.state);
-            const canRevoke = ["pending", "sent", "delivered", "delayed"].includes(r.state);
+            const active = ["pending", "test only", "sent", "delivered", "delayed", "failed", "expired"].includes(r.state);
+            const canRevoke = ["pending", "test only", "sent", "delivered", "delayed"].includes(r.state);
             return <tr key={r.id} className="hover:bg-bone/60">
               <Td><Link className="font-medium hover:underline" href={`/console/vendors/${r.vendor_id}`}>{r.supplier}</Link></Td>
               <Td>{r.email}</Td><Td><StatusBadge status={r.state} /></Td><Td>{r.channel}</Td>

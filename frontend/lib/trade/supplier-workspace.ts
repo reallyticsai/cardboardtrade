@@ -39,6 +39,12 @@ export function finish(path: string, outcome: Outcome, okMessage: string, extra:
   redirect(`${path}${path.includes("?") ? "&" : "?"}${query}`);
 }
 
+export const TEST_MODE_INVITE = "Test mode: no email was sent. To invite this supplier now, create an invitation link in Supplier access and share it yourself.";
+/** What to tell the admin after an invitation email: in test mode nothing was really sent. */
+export const inviteMessage = (outcome: Outcome, sent: string) => outcome.ok && outcome.data.mode !== "resend"
+  ? TEST_MODE_INVITE
+  : sent;
+
 /** The message from a page link, only if this server wrote it (see notice.ts). */
 export const cleanMessage = (value: unknown, fallback?: string) => readNotice(value, fallback) ?? "";
 export const toInt = (value: unknown, min = 1, max = 100000) => Math.min(max, Math.max(min, Number.parseInt(String(value ?? ""), 10) || min));
