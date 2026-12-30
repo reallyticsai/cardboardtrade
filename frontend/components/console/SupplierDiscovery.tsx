@@ -86,6 +86,8 @@ export default function SupplierDiscovery() {
         setResearch({ product: s.schedule.filters.product || "", city: s.schedule.filters.city || "", keywords: s.schedule.filters.keywords || "" });
         setResearchMode(s.configuration.automatic_ready ? "automatic" : "seeds");
       }
+      // Search may become ready while the page is open; do not stay on seed websites that do not exist.
+      if (s.configuration.automatic_ready && !s.configuration.seed_urls.length) setResearchMode((mode) => mode === "seeds" ? "automatic" : mode);
       setSummary(s); setLeads(l.items); setTotal(l.total); setJobs(j.items); setLoadError("");
       setJob((current) => current ? { ...current, ...(j.items.find((entry) => entry.id === current.id) ?? {}) } : current);
     } catch (err) { if (sequence !== refreshSequence.current) return; setLoadError(err instanceof Error ? err.message : "Unable to load discovery"); }
@@ -110,8 +112,10 @@ export default function SupplierDiscovery() {
   const validUrl = (() => { try { const url = new URL(sourceUrl.trim()); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password; } catch { return false; } })();
   const hasCriteria = Object.values(research).some((value) => value.trim());
   const sourceReady = researchMode === "automatic" ? !!summary?.configuration.automatic_ready : researchMode === "manual" ? validUrl && permission : !!summary?.configuration.seed_urls.length;
-  const canRun = !!summary && !loadError && !busy && !summary.active && (hasCriteria || researchMode !== "automatic") && sourceReady;
-  const disabledReason = busy ? "Another action is in progress." : summary?.active ? "A research job is already running." : !summary || loadError ? "Connect to the discovery backend first." : researchMode === "automatic" && !summary.configuration.automatic_ready ? "Search provider not configured. Add backend credentials, or select Manual website." : researchMode === "manual" && !validUrl ? "Enter a valid public HTTP(S) supplier website." : researchMode === "manual" && !permission ? "Confirm permission to research the website." : researchMode === "seeds" && !summary.configuration.seed_urls.length ? "No permitted seed URLs are configured." : !hasCriteria && researchMode === "automatic" ? "Enter a product, city or keywords." : "";
+  // With nothing typed in, Run Now starts the automation itself instead of waiting for its next time.
+  const runsAutomation = researchMode === "automatic" && !hasCriteria;
+  const canRun = !!summary && !loadError && !busy && !summary.active && sourceReady && (!runsAutomation || !!summary.schedule.can_execute);
+  const disabledReason = busy ? "Another action is in progress." : summary?.active ? "A research job is already running." : !summary || loadError ? "Connect to the discovery backend first." : researchMode === "automatic" && !summary.configuration.automatic_ready ? "Search provider not configured. Add backend credentials, or select Manual website." : researchMode === "manual" && !validUrl ? "Enter a valid public HTTP(S) supplier website." : researchMode === "manual" && !permission ? "Confirm permission to research the website." : researchMode === "seeds" && !summary.configuration.seed_urls.length ? "No permitted seed URLs are configured." : runsAutomation && !summary.schedule.can_execute ? (summary.schedule.enabled ? summary.schedule.blocked_reason || "Automation cannot run right now." : "Resume the automation, or enter a product, city or keywords in Settings.") : "";
   const displayedSchedule = scheduleDirty ? scheduleDraft : summary?.schedule ?? scheduleDraft;
   async function retry() { setLoading(true); setError(""); await refresh(); }
 
@@ -119,6 +123,12 @@ export default function SupplierDiscovery() {
     <PageHead title="Supplier Discovery" sub="Find suppliers, review the evidence and build your pipeline."><AgentConnectionBadge endpoint="/api/console/discovery/summary" /></PageHead>
     <Panel className="mb-8 p-4 sm:p-6">
     <div className="flex flex-wrap items-center gap-3"><button className="btn btn-accent disabled:opacity-50" disabled={!canRun} title={disabledReason} onClick={() => void perform(async () => {
+      if (runsAutomation) {
+        await api("schedule/run-now", {});
+        setPreview(null);
+        setNotice("Automation is starting now. It uses at most one search. New suppliers appear below in a minute or two.");
+        return;
+      }
       const input = { ...research, mode: researchMode, seed_urls: researchMode === "manual" ? [sourceUrl.trim()] : [], source_permission_confirmed: researchMode === "manual" && permission };
       setPreview({ input, result: await api<Preview>("jobs/preview", input) });
     })}>Run Now</button><button className="btn btn-line" aria-expanded={settingsOpen} aria-controls="discovery-settings" onClick={() => setSettingsOpen(!settingsOpen)}>Settings</button><button className="btn btn-line disabled:opacity-50" disabled={busy || !summary?.schedule.enabled} onClick={() => void perform(async () => { await api("schedule/pause", {}); setNotice("Schedule paused. No future runs will start. Use Cancel Job to stop current research."); })}>Pause Automation</button><button className="btn btn-line disabled:opacity-50" disabled={busy || !summary || summary.schedule.enabled || !(summary.configuration.automatic_ready || summary.configuration.seed_urls.length)} onClick={() => void perform(async () => { await api("schedule/resume", {}); setNotice("Schedule enabled. See Settings for the saved due time and scheduler runtime."); })}>Resume Automation</button>{summary?.active && summary.latest_job && <button className="btn btn-line disabled:opacity-50" disabled={busy} onClick={() => void perform(async () => { await api(`jobs/${summary.latest_job!.id}/cancel`, {}); setNotice("Job cancelled. Saved evidence remains available; no automatic retry."); })}>Cancel Job</button>}{disabledReason && !summary?.active && <span className="text-xs text-stone">{disabledReason} Open Settings to configure research.</span>}</div>
