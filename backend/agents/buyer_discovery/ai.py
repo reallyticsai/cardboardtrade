@@ -12,7 +12,7 @@ class Annotation(BaseModel):
     model_config=ConfigDict(extra='forbid')
     source_id:str
     quote:str=Field(min_length=3,max_length=500)
-    interpretation:str=Field(max_length=500)
+    interpretation:str=Field(max_length=500,description='In facts: copied character for character from quote. In inferred_interests: a conclusion worded as potential.')
 class Enrichment(BaseModel):
     model_config=ConfigDict(extra='forbid')
     facts:list[Annotation]=Field(default_factory=list,max_length=8)
@@ -20,8 +20,8 @@ class Enrichment(BaseModel):
     ambiguities:list[str]=Field(default_factory=list,max_length=8)
 
 def enrich(job_id,evidence):
-    if not enabled():return {'status':'Disabled','reason':'Separate Gemini authorization required'}
-    if not provider.credential('supplier'):return {'status':'Unavailable','reason':'Shared Gemini credential missing'}
+    if not enabled():return {'status':'Disabled','reason':'Separate AI authorization required'}
+    if not provider.credential('supplier'):return {'status':'Unavailable','reason':'Shared AI credential missing'}
     sources={e.id:e for e in evidence if e.kind!='search'}
     if not sources:return {'status':'Skipped','reason':'No retrieved page evidence'}
     with provider.PROVIDER_LOCK:
@@ -29,7 +29,7 @@ def enrich(job_id,evidence):
         try:
             with connection() as c:
                 c.execute('BEGIN IMMEDIATE')
-                if provider.quota_reason(c):return {'status':'Unavailable','reason':'Shared Gemini quota paused'}
+                if provider.quota_reason(c):return {'status':'Unavailable','reason':'Shared AI quota paused'}
                 if c.execute('SELECT 1 FROM buyer_discovery_ai_runs WHERE job_id=?',(job_id,)).fetchone():return {'status':'Skipped','reason':'Job AI request already reserved'}
                 c.execute('INSERT INTO buyer_discovery_ai_runs(job_id,status,created_at) VALUES(?,?,?)',(job_id,'Reserved',now()))
             payload=json.dumps([{'id':s.id,'url':s.url,'text':s.text[:1500]} for s in list(sources.values())[:5]])
@@ -37,7 +37,7 @@ def enrich(job_id,evidence):
             with provider.client('supplier') as client:
                 model=provider.resolve_model(client,'supplier')
                 sent=True
-                response=client.models.generate_content(model=model,contents=prompt_for('buyer_relevance')+'\nNever infer purchase orders, contacts or active demand. Separate supplied facts from potential interests. Every annotation needs exact quote and source_id. Facts interpretation must be an exact substring of its quotation. Inferences must be qualified as potential and never as established demand.\n'+payload,config=provider.generation_config(model,800,Enrichment.model_json_schema()))
+                response=client.models.generate_content(model=model,contents=prompt_for('buyer_relevance')+'\nNever infer purchase orders, contacts or active demand. Separate supplied facts from potential interests. Every annotation needs exact quote and source_id. A quote is one or two sentences, under 400 characters, never the whole page. In facts, interpretation is not your own words: copy one continuous piece of that quote character for character, adding, joining and rewording nothing (if unsure, repeat the whole quote). Never say a company uses or needs something unless the source says so. Put every conclusion of your own in inferred_interests only. Inferences must be qualified as potential and never as established demand.\n'+payload,config=provider.generation_config(model,800,Enrichment.model_json_schema()))
             parsed=Enrichment.model_validate_json(response.text)
             for item in parsed.facts+parsed.inferred_interests:
                 if item.source_id not in sources or item.quote not in sources[item.source_id].text:raise ValueError('AI annotation lacks exact retrieved evidence')

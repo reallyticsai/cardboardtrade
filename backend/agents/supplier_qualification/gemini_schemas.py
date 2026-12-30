@@ -1,4 +1,5 @@
 """Small Gemini transport schemas, adapted to the existing validated domain models."""
+import re
 from typing import Literal, get_args
 
 from pydantic import ConfigDict, Field, field_validator
@@ -48,9 +49,25 @@ class MarketItem(StrictModel):
     moq: str
     channel: str
 
+    @field_validator('channel', mode='before')
+    @classmethod
+    def canonical_channel(cls, value):
+        # A fixed label, so a source that prints "Wholesale" means the same as "wholesale".
+        return value.strip().casefold() if isinstance(value, str) else value
+
 
 class MarketOutput(StrictModel):
     items: list[MarketItem] = Field(max_length=4)
+
+
+def plain_number(value):
+    """Drop thousands separators (1,500 -> 1500). Any other text is left for the validators."""
+    return value.replace(',', '') if re.fullmatch(r'\d{1,3}(,\d{3})+(\.\d+)?', value) else value
+
+
+# A model that repeats a whole page as each quote runs out of output tokens and the answer is lost.
+SHORT_QUOTES = ('A quote is only the one sentence or line that holds the value, at most 160 characters, '
+                'never the whole source. ')
 
 
 def schema(workload):
@@ -68,15 +85,24 @@ def schema(workload):
 
 def instructions(workload):
     if workload == 'market':
-        return ('Return items with flat product fields. Copy every populated field verbatim from its quote. '
+        return (SHORT_QUOTES + 'Return items with flat product fields. Copy every populated field verbatim from its quote. '
                 'Use empty strings for unknown fields. price_text preserves the published price or range. '
-                'amount must be empty for a price range. currency must be empty unless an ISO code is explicitly present. '
-                'Do not infer unit quantity, MOQ, channel, material, flute or dimensions. Never convert units. ')
-    return ('Return facts with kind claim, contradiction, credibility, report or product_match. '
+                'amount must be empty for a price range. currency is the ISO code written in the quote (PKR 850 gives PKR), '
+                'and empty when no code is written (Rs is not a code). '
+                'Do not infer unit quantity, MOQ, channel, material, flute or dimensions. Never convert units. '
+                'channel is the one exception to verbatim copying: write wholesale or retail in lowercase, '
+                'and only when that word is in the quote; otherwise leave it empty. '
+                'description is the product words of the quote (for example "3 ply carton"): fill it whenever the quote names a product. '
+                'amount, pieces_per_unit and moq are the number alone, keeping its commas (1,500 stays 1,500), without words or currency symbols; currency goes in its own field. '
+                'Each populated field must appear inside that same item\'s quote, not elsewhere in the source: '
+                'quote the whole sentence that describes the item, or leave the field empty. '
+                'Never borrow or improve a word from elsewhere: if the quote says carton, packaging_type is carton, '
+                'even when another sentence says corrugated cartons. ')
+    return (SHORT_QUOTES + 'Return facts with kind claim, contradiction, credibility, report or product_match. '
             'category must be exactly one of: ' + ', '.join(CATEGORIES) + '. '
             'Use identity for company or legal name. Use address for city, country or postal address. '
             'Use the canonical category tokens exactly, including lowercase spelling. '
-            'Copy each value verbatim from its quote. ')
+            'Copy each value verbatim from its quote: only the fact itself, without the words around it. ')
 
 
 def parse(text, workload, evidence):
@@ -106,9 +132,10 @@ def parse(text, workload, evidence):
         # become a price reference through guessed currency, units or market channel.
         if not all((item.description, item.amount, item.currency, item.pieces_per_unit, item.channel)):
             continue
+        number = {field: plain_number(getattr(item, field)) for field in ('amount', 'pieces_per_unit', 'moq')}
         spec = Specification(**{field: getattr(item, field) for field in Specification.model_fields})
-        price = PriceReference(description=item.description, specification=spec, amount=item.amount,
-            currency=item.currency, pieces_per_unit=int(item.pieces_per_unit), moq=int(item.moq) if item.moq else None,
+        price = PriceReference(description=item.description, specification=spec, amount=number['amount'],
+            currency=item.currency, pieces_per_unit=int(number['pieces_per_unit']), moq=int(number['moq']) if number['moq'] else None,
             channel=item.channel, price_kind='advertised', source_url=source.url,
             observed_at=source.observed_at, source_quote=item.quote, evidence_id=source.id)
         output.prices.append(price)

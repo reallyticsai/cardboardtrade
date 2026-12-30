@@ -50,6 +50,7 @@ It **reads** from other modules: `vendors`, `users`, `items` (to warn about matc
 | `CATALOG_ALLOW_DEMO_INPUT` | Allows demo rows, but only if the database folder name starts with `.qa-` |
 | `CATALOG_GEMINI_KEY_NAME` | Which Gemini key slot the catalog AI may use (not in `.env.example`) |
 | `CATALOG_GEMINI_FREE_TIER_CONFIRMED` | Must be `true` to turn catalog AI on (not in `.env.example`) |
+| `CATALOG_BEDROCK_ENABLED` | Must be `true` to use catalog AI when `AI_PROVIDER=bedrock` |
 | `GEMINI_API_KEY_*`, `GEMINI_MODEL`, `GEMINI_API_VERSION`, `GEMINI_QUOTA_REVIEWED_AT` | Shared Gemini settings, see the supplier qualification module |
 
 ## Connections

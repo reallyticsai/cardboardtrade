@@ -8,6 +8,7 @@ langgraph-sdk>=0.4.4,<1
 pydantic>=2.8,<2.12,!=2.10.0,!=2.10.1,!=2.10.2
 httpx==0.28.1
 google-genai==1.47.0
+boto3>=1.42,<2
 rapidfuzz>=3.13,<4
 openpyxl==3.1.5
 python-multipart>=0.0.31,<1

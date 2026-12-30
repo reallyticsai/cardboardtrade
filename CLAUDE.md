@@ -12,7 +12,7 @@ You own this codebase. Keep it navigable, tested and documented. Start with [PRO
 |---|---|
 | Backend | Python 3.12 (`backend/.venv312`; the app no longer loads on the old 3.9 `backend/.venv`), FastAPI and uvicorn, raw `sqlite3` (no ORM), LangGraph, `google-genai` (Gemini), httpx, crawlee/BeautifulSoup, rapidfuzz, openpyxl, pypdf, pytest |
 | Frontend | Next.js ^16.4 (Turbopack), React 19, TypeScript 5, Tailwind v4, better-sqlite3, exceljs, nodemailer, motion, lucide-react, Playwright (QA scripts) |
-| External | Gemini, SerpApi/DuckDuckGo, optional SearXNG, Resend email; activation varies by workflow and configuration |
+| External | Gemini or Amazon Bedrock (`AI_PROVIDER`), SerpApi/DuckDuckGo, optional SearXNG, Resend email; activation varies by workflow and configuration |
 | OS / shell | Windows, PowerShell |
 
 ## Navigation

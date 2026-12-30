@@ -65,12 +65,23 @@ come back. The database is not rolled back. Result: `/__release` on the site, de
 - Providers are off, email is mock, and there are no provider keys. The database started empty.
 - Data is in the Docker volume `deploy_trade-data`. Never run `docker compose down -v`.
 
-## Supplier invitation emails (off)
+## AI on the server (off)
 
-The site saves invitation emails instead of sending them. An invitation link that the admin shares by hand always works. To send real invitation emails, only after the owner says so:
+The site runs with `CARDBOARD_DISABLE_PROVIDERS=1`, so no AI is used. To turn on Amazon Bedrock, the owner must approve the cost first. Then:
+
+1. Allow the role `cardboard-staging-ec2` to call `bedrock:InvokeModel` on the chosen model and its inference profile only.
+2. Set the instance metadata hop limit to 2 (it is 1). Containers cannot use the server's AWS role with 1.
+3. In `/opt/cardboard/config/backend.env` set `AI_PROVIDER=bedrock` and `BEDROCK_PAID_USE_CONFIRMED=true`, plus the switch of each agent that should use it.
+4. Turn off `CARDBOARD_DISABLE_PROVIDERS`. This also turns on every other provider that has a key, so check `backend.env` first.
+
+Step 2 lets every container on the server use its AWS role, so keep that role small. Settings: [bedrock.md](../../backend/agents/supplier_qualification/context/bedrock.md).
+
+## Supplier invitation emails (on since 2026-12-30)
+
+Admins can send real invitation emails; each one needs `SEND LIVE`. An invitation link shared by hand also works. How it was turned on, after the owner said yes:
 
 1. Check in Resend that `cardboardpackage.com` is verified.
 2. Put these in `/opt/cardboard/config/backend.env`: `SUPPLIER_EMAIL_MODE=resend`, `SUPPLIER_LIVE_SEND_AUTHORIZATION=authorized`, `STOCK_RESEND_DOMAIN_VERIFIED=true`, `RESEND_API_KEY`.
 3. Recreate the `api` container.
 
-Leave `STOCK_EMAIL_MODE=mock` and `CARDBOARD_DISABLE_PROVIDERS=1`. Stock emails, drafts and AI then stay off. Do not set `STOCK_ENVIRONMENT=production` for this: it makes uploads need a virus scanner, which is not installed.
+To turn it off, set `SUPPLIER_EMAIL_MODE=mock` and recreate `api`. Leave `STOCK_EMAIL_MODE=mock`, so stock emails and drafts stay off. Do not set `STOCK_ENVIRONMENT=production` for this: it makes uploads need a virus scanner, which is not installed.

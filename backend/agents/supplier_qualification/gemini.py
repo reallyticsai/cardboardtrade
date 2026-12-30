@@ -1,7 +1,8 @@
-"""Gemini workload routing with shared quota protection and evidence validation."""
+"""Shared AI gateway (Gemini, or Amazon Bedrock when AI_PROVIDER=bedrock): workload routing with shared quota protection and evidence validation."""
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import threading
 from decimal import Decimal
@@ -12,6 +13,7 @@ from pydantic import BaseModel, ConfigDict
 from .models import Extraction
 from . import gemini_schemas
 from agents.supplier_discovery.storage import connection, now
+from core import bedrock
 from core.settings import merged_values
 
 ENV_PATH = Path(__file__).resolve().parents[2] / '.env'
@@ -43,19 +45,40 @@ class ProbeResponse(BaseModel):
 
 def settings():
     # .env values, with any real environment value for the same name taking priority.
-    return merged_values(dotenv_values(ENV_PATH))
+    values = merged_values(dotenv_values(ENV_PATH))
+    # Containers have no .env file, so these also work as plain environment variables.
+    values.update({name: os.environ[name] for name in bedrock.SETTING_NAMES if name in os.environ})
+    return values
+
+
+def using_bedrock():
+    return bedrock.selected(settings())
+
+
+def price(model):
+    name = (model or '').removeprefix('models/')
+    return FREE_TIER_PRICING.get(name) or bedrock.PRICING.get(name)
+
+
+def quota_scope():
+    """Each provider has its own pause, so a Gemini quota problem does not stop Bedrock."""
+    return 'shared-quota:bedrock' if using_bedrock() else 'shared-quota'
 
 
 def key_name(workload):
     if workload not in WORKLOADS:
         raise ValueError('Unknown Gemini workload')
-    return WORKLOADS[workload][0]
+    return 'bedrock:' + workload if using_bedrock() else WORKLOADS[workload][0]
 
 
 def credential(workload='supplier'):
     if workload == 'additional' and not additional_enabled():
         return ''
-    return str(settings().get(key_name(workload)) or '').strip()
+    name = key_name(workload)
+    if using_bedrock():
+        # Not a secret: Bedrock signs in with the AWS role. Callers only need to know that it may be used.
+        return 'aws-role' if bedrock.allowed(settings()) else ''
+    return str(settings().get(name) or '').strip()
 
 
 def additional_enabled():
@@ -79,15 +102,20 @@ def api_version():
     return version
 
 
-def client(workload='supplier'):
+def client(workload='supplier', secret=None):
+    """`secret` is for agents with their own Gemini key slot. Bedrock does not use it."""
+    if using_bedrock():
+        return bedrock.Client(settings())
     from google import genai
     from google.genai import types
-    return genai.Client(api_key=credential(workload), http_options=types.HttpOptions(
+    return genai.Client(api_key=secret or credential(workload), http_options=types.HttpOptions(
         api_version=api_version(), timeout=20000,
         retry_options=types.HttpRetryOptions(attempts=1)))
 
 
 def select_model(api):
+    if using_bedrock():
+        return bedrock.model_name(settings())
     available = {model.name for model in api.models.list()
                  if model.name and re.fullmatch(r'models/gemini-\d+(?:\.\d+)?-flash-lite', model.name)
                  and 'generateContent' in (model.supported_actions or [])}
@@ -107,6 +135,8 @@ def select_model(api):
 
 
 def resolve_model(api, workload):
+    if using_bedrock():
+        return bedrock.model_name(settings())
     config = str(settings().get('GEMINI_MODEL') or '')
     scope = 'model:' + identity_for(workload, config)
     cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=6)).isoformat().replace('+00:00', 'Z')
@@ -121,6 +151,8 @@ def resolve_model(api, workload):
 
 
 def generation_config(model, output_tokens, schema):
+    if using_bedrock():
+        return {'max_output_tokens': output_tokens, 'schema': schema}
     from google.genai import types
     # SDK 1.47 predates thinking_level. Its documented extra_body option supports
     # current REST fields while retaining SDK schema serialization and transport.
@@ -144,7 +176,7 @@ def set_control(conn, scope, payload):
 
 
 def quota_reason(conn):
-    blocked = get_control(conn, 'shared-quota')
+    blocked = get_control(conn, quota_scope())
     if not blocked:
         return None
     # Explicit operator acknowledgement after the underlying quota/billing issue is resolved.
@@ -174,7 +206,7 @@ def provider_failure(exc, workload, identity):
         failure = {'reason': reason, 'code': code, 'at': now(), 'workload': workload}
         set_control(conn, 'failure:' + identity, failure)
         if quota:
-            set_control(conn, 'shared-quota', failure)
+            set_control(conn, quota_scope(), failure)
     return reason, code
 
 
@@ -188,7 +220,7 @@ def record(job_id, purpose, model, status, response=None, error=None, workload='
     usage = getattr(response, 'usage_metadata', None)
     input_tokens = getattr(usage, 'prompt_token_count', 0) or 0
     output_tokens = (getattr(usage, 'candidates_token_count', 0) or 0) + (getattr(usage, 'thoughts_token_count', 0) or 0)
-    rates = FREE_TIER_PRICING.get((model or '').removeprefix('models/'))
+    rates = price(model)
     estimate = str((input_tokens * rates[0] + output_tokens * rates[1]) / Decimal(1000000)) if usage and rates else None
     with connection() as conn:
         conn.execute('''INSERT INTO qualification_ai_usage
@@ -199,12 +231,14 @@ def record(job_id, purpose, model, status, response=None, error=None, workload='
 
 
 def configuration():
-    return {'api_version': api_version(), 'configured_model': str(settings().get('GEMINI_MODEL') or '') or None,
+    on_bedrock = using_bedrock()
+    return {'provider': 'bedrock' if on_bedrock else 'gemini', 'api_version': api_version(),
+            'configured_model': bedrock.model_name(settings()) if on_bedrock else str(settings().get('GEMINI_MODEL') or '') or None,
             'workloads': [{'workload': name, 'key_name': key_name(name), 'configured': bool(credential(name)),
                            'conditional': name == 'additional',
                            'disabled': name == 'additional' and not additional_enabled()} for name in WORKLOADS],
             'max_job_requests': MAX_JOB_REQUESTS, 'max_job_output_tokens': MAX_JOB_OUTPUT_TOKENS,
-            'pricing_source': PRICING_SOURCE}
+            'pricing_source': 'https://aws.amazon.com/bedrock/pricing/' if on_bedrock else PRICING_SOURCE}
 
 
 def validate_evidence(payload, evidence):
@@ -235,7 +269,7 @@ def probe(workload='supplier', campaign=PROBE_CAMPAIGN):
         if existing:
             return {**existing, 'generation_requests': 0, 'previous_probe_reused': True}
         if workload != 'supplier':
-            primary = get_control(conn, 'probe:' + campaign + ':GEMINI_API_KEY_1')
+            primary = get_control(conn, 'probe:' + campaign + ':' + key_name('supplier'))
             if not primary or primary['status'] != 'Passed':
                 return {'status': 'Unavailable', 'key_name': name, 'reason': 'Primary test must pass first', 'generation_requests': 0}
         blocked = quota_reason(conn)
@@ -258,7 +292,7 @@ def probe(workload='supplier', campaign=PROBE_CAMPAIGN):
                     raise ValueError('Minimal structured response validation failed')
             record(None, 'workload-probe', model, 'Passed', response, workload=workload, request_sent=True)
             result = {'status': 'Passed', 'key_name': name, 'workload': workload, 'model': model,
-                      'generation_requests': 1, 'api_version': api_version(), 'free_tier_model_eligible': True}
+                      'generation_requests': 1, 'api_version': api_version(), 'free_tier_model_eligible': not using_bedrock()}
         except Exception as exc:
             reason, code = provider_failure(exc, workload, identity_for(workload, model or 'discovery'))
             record(None, 'workload-probe', model, 'Unavailable', response, reason, workload, sent, code)
@@ -274,14 +308,14 @@ def reserve_request(job_id, workload, model, input_bytes, output_tokens):
         conn.execute('BEGIN IMMEDIATE')
         blocked = quota_reason(conn)
         if blocked:
-            raise ValueError('All Gemini workloads paused after provider quota failure. ' + blocked)
+            raise ValueError('All AI workloads paused after provider quota failure. ' + blocked)
         totals = conn.execute('''SELECT count(*),COALESCE(SUM(reserved_input_bytes),0),COALESCE(SUM(reserved_output_tokens),0)
             FROM qualification_ai_usage WHERE job_id=? AND purpose='analysis' ''', (job_id,)).fetchone()
         if totals[0] >= MAX_JOB_REQUESTS or totals[1] + input_bytes > MAX_JOB_INPUT_BYTES or totals[2] + output_tokens > MAX_JOB_OUTPUT_TOKENS:
             raise ValueError('Per-job Gemini request or token budget reached')
         if conn.execute("SELECT 1 FROM qualification_ai_usage WHERE job_id=? AND purpose='analysis' AND workload=?", (job_id, workload)).fetchone():
             raise ValueError('This job already reserved its Gemini workload request')
-        rates = FREE_TIER_PRICING[model.removeprefix('models/')]
+        rates = price(model)
         upper_cost = ((totals[1] + input_bytes) * rates[0] + (totals[2] + output_tokens) * rates[1]) / Decimal(1000000)
         if upper_cost > Decimal(str(settings().get('QUALIFICATION_MAX_JOB_USD') or '.03')):
             raise ValueError('Conservative request cost exceeds per-job spending cap')

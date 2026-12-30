@@ -68,6 +68,8 @@ def create_job(kind, payload, actor, lead_id=None):
                     'api_version': str(config.get('GEMINI_API_VERSION') or 'v1beta'),
                     'configured_workloads': [bool(gemini.credential(name)) for name in gemini.WORKLOADS],
                     'quota_reviewed_at': str(config.get('GEMINI_QUOTA_REVIEWED_AT') or '')}
+        if gemini.using_bedrock():
+            revision['bedrock_model'] = str(config.get('BEDROCK_MODEL') or '')
     digest = hashlib.sha256(json.dumps([snapshot, payload, revision], sort_keys=True).encode()).hexdigest()
     with connection() as conn:
         conn.execute('BEGIN IMMEDIATE')

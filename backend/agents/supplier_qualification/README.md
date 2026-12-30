@@ -53,6 +53,7 @@ Read from `backend/.env` on every call (not cached at startup).
 | `GEMINI_MODEL` | Optional exact model name |
 | `GEMINI_API_VERSION` | `v1` or `v1beta` (default `v1beta`) |
 | `GEMINI_QUOTA_REVIEWED_AT` | Time stamp that lets AI resume after a quota block |
+| `AI_PROVIDER`, `BEDROCK_*` | Use Amazon Bedrock instead of Gemini, see [context/bedrock.md](context/bedrock.md) |
 | `QUALIFICATION_MAX_JOB_USD` | Per-job cost cap (default 0.03) |
 
 ## Connections
@@ -69,6 +70,7 @@ Read from `backend/.env` on every call (not cached at startup).
 | `backend/tests/test_qualification.py` | Evaluation flow, evidence rules, prices, comparison |
 | `backend/tests/test_gemini_workloads.py` | Key slots, quota block, budgets, probes |
 | `backend/tests/test_flat_gemini_schemas.py` | The flat Gemini output formats |
+| `backend/tests/test_bedrock_provider.py` | Amazon Bedrock: requests, switches, costs, pause |
 | `backend/tests/test_automation.py` | Automatic queue behaviour (shared with discovery) |
 | `backend/tests/verify_qualification_live.py` | Live script (real calls). Run by hand only |
 | `backend/tests/run_real_qualification_demo.py` | Live demo script. Run by hand only |
@@ -78,6 +80,7 @@ To run this module's tests: `cd backend; .venv\Scripts\python -m pytest tests/te
 | File | Topic |
 |---|---|
 | [context/gemini-gateway.md](context/gemini-gateway.md) | Shared Gemini layer, keys, quota, budget |
+| [context/bedrock.md](context/bedrock.md) | Amazon Bedrock as the AI provider |
 | [context/supplier-research-evaluation.md](context/supplier-research-evaluation.md) | Research and the evaluation job |
 | [context/verification-review.md](context/verification-review.md) | Rule checks and admin review |
 | [context/market-prices.md](context/market-prices.md) | How price references are found and saved |
