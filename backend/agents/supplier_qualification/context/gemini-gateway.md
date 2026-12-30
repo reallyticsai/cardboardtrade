@@ -5,6 +5,8 @@
 ## Purpose
 `gemini.py` and `gemini_schemas.py` are the one shared door to Google Gemini. They choose the key and model, protect against quota and cost overruns, keep a usage record, and check that the AI only returns facts that are quoted from real evidence. Many agents use them, although the files live in the qualification folder.
 
+> With `AI_PROVIDER=bedrock` the same door leads to Amazon Bedrock. See [bedrock.md](bedrock.md). The steps below describe Gemini.
+
 ## How it works, step by step
 1. Settings come from `backend/.env`, read fresh each time with `dotenv_values` (`gemini.settings()`). They are not environment variables of the process.
 2. A caller picks a "workload". Each workload has a fixed key slot (see table below).

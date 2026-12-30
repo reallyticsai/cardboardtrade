@@ -1,4 +1,6 @@
 """No regression test is allowed to spend real provider credits."""
+import os
+
 import pytest
 import httpx
 
@@ -25,3 +27,10 @@ def forbid_live_provider(monkeypatch):
 
     monkeypatch.setattr(httpx.AsyncClient, 'send', async_send)
     monkeypatch.setattr(httpx.Client, 'send', sync_send)
+
+    def forbid_aws(*_, **__):
+        raise AssertionError('Live AWS calls are forbidden in automated regression tests')
+
+    # verify_bedrock_live.py is the only file that may turn this off. It is not collected by default.
+    if not os.environ.get('BEDROCK_LIVE_TEST') == '1':
+        monkeypatch.setattr('botocore.httpsession.URLLib3Session.send', forbid_aws)

@@ -11,6 +11,7 @@ Small shared pieces that more than one agent needs, so they do not live inside o
 | `db.py` | `now`, `database_path`, `database_fingerprint`, `connection` for the one SQLite file. The old import path `agents.supplier_discovery.storage` still re-exports them. |
 | `settings.py` | `secret(name)`: a name present in the process environment wins, even when blank. Otherwise it reads `backend/.env`. `CARDBOARD_DISABLE_PROVIDERS=1` blanks every `*API_KEY*` name. Use it for QA and offline runs (added 2026-12-01 after QA found that blank env vars fell back to the real keys). |
 | `auth.py` | `session_user(conn, cookie, fields)` finds the signed-in console user by comparing sha256(cookie) to `sessions.token`. `client_ip(request)` gives the visitor address for rate limits (uses `x-cardboard-client-ip` only when `CARDBOARD_TRUST_CLIENT_IP_HEADER=1`). Each API keeps its own role rule. |
+| `bedrock.py` | Amazon Bedrock client with the same calls as the Gemini client. Model prices and paid-use check. |
 | `passwords.py` | Password hashing for staff, supplier and buyer accounts. The website has the same format in `frontend/lib/trade/password.ts`: change both together. |
 | `limits.py` | `BodyLimit`: refuses any request body over 24 MB before it is read. |
 | `services.py` | Reads `CARDBOARD_SERVICES`, `CARDBOARD_WORKERS`, flags and CORS origins. |

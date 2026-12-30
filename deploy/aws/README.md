@@ -64,3 +64,14 @@ come back. The database is not rolled back. Result: `/__release` on the site, de
 - Build on `m7i-flex.large` (8 GB). The website build was not tried on 2 GB. The running server uses about 0.9 GB.
 - Providers are off, email is mock, and there are no provider keys. The database started empty.
 - Data is in the Docker volume `deploy_trade-data`. Never run `docker compose down -v`.
+
+## AI on the server (off)
+
+The site runs with `CARDBOARD_DISABLE_PROVIDERS=1`, so no AI is used. To turn on Amazon Bedrock, the owner must approve the cost first. Then:
+
+1. Allow the role `cardboard-staging-ec2` to call `bedrock:InvokeModel` on the chosen model and its inference profile only.
+2. Set the instance metadata hop limit to 2 (it is 1). Containers cannot use the server's AWS role with 1.
+3. In `/opt/cardboard/config/backend.env` set `AI_PROVIDER=bedrock` and `BEDROCK_PAID_USE_CONFIRMED=true`, plus the switch of each agent that should use it.
+4. Turn off `CARDBOARD_DISABLE_PROVIDERS`. This also turns on every other provider that has a key, so check `backend.env` first.
+
+Step 2 lets every container on the server use its AWS role, so keep that role small. Settings: [bedrock.md](../../backend/agents/supplier_qualification/context/bedrock.md).

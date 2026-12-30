@@ -15,7 +15,7 @@ def authorized():return os.getenv('BUYER_MATCH_AI_AUTHORIZED','0')=='1'
 def explain(job,candidates,requested):
     fallback={'status':'Disabled — deterministic explanations','prompt_version':VERSION}
     if not requested or not authorized():return fallback
-    if not configured():return {**fallback,'status':'Unavailable — Gemini credential missing'}
+    if not configured():return {**fallback,'status':'Unavailable — AI credential missing'}
     facts=[s for c in candidates for s in c['checks']][:20];questions=[s for c in candidates for s in c['recommended_actions']][:20];sent=False;model=None
     try:
         with provider.PROVIDER_LOCK:

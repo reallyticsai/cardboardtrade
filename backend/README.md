@@ -76,6 +76,7 @@ Other things in `main.py`: a CORS rule that allows only `GET` from `localhost:30
 |---|---|---|
 | Database access | `agents/supplier_discovery/storage.py` | `database_path()`, `connection()`, `database_fingerprint()`, `now()`, `key()` and the supplier discovery tables |
 | Gemini client | `agents/supplier_qualification/gemini.py` | Model choice, keys by workload, quota checks |
+| Amazon Bedrock client | `core/bedrock.py` | Used instead of Gemini when `AI_PROVIDER=bedrock` |
 | Buyer foundation | `buyer_foundation/` | Shared buyer data shapes, workflow event log, permissions, prompts, provider adapters |
 | Operations guard | `agents/operations/api.py` | `enforce_action` and `enforce_configuration`. See [the Operations context file](agents/operations/context/enforcement-helpers.md) |
 
@@ -111,6 +112,7 @@ Names only. Values go in `backend/.env`. Names below marked "(code only)" are re
 | Supplier discovery | `DISCOVERY_SEED_URLS`, `DISCOVERY_ALLOWED_DOMAINS`, `DISCOVERY_SEARCH_PROVIDER`, `DISCOVERY_SOURCE_POLICY`, `DISCOVERY_MAX_PAGES`, `DISCOVERY_SCHEDULE_SECONDS`, `DISCOVERY_SCHEDULE_PRODUCT`, `DISCOVERY_SCHEDULE_CITY`, `DISCOVERY_SCHEDULE_KEYWORDS`, `DISCOVERY_ADMIN_ORIGINS`, `DISCOVERY_MONTHLY_SEARCH_LIMIT`, `DISCOVERY_RESERVED_SEARCHES`, `DISCOVERY_SEARCH_CACHE_SECONDS`, `DISCOVERY_TEST_MODE` (code only) |
 | Search provider | `SERPAPI_API_KEY` |
 | Gemini (AI) | `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, `GEMINI_MODEL`, `GEMINI_API_VERSION`, `GEMINI_QUOTA_REVIEWED_AT`, `QUALIFICATION_ADDITIONAL_AI_ENABLED`, `QUALIFICATION_MAX_JOB_USD` |
+| Amazon Bedrock (AI) | `AI_PROVIDER`, `BEDROCK_PAID_USE_CONFIRMED`, `BEDROCK_MODEL`, `BEDROCK_REGION`, `CATALOG_BEDROCK_ENABLED` |
 | Email (Resend) and stock | `RESEND_API_KEY`, `STOCK_MAIL_FROM`, `STOCK_REPLY_TO`, `STOCK_EMAIL_MODE`, `STOCK_ENVIRONMENT`, `STOCK_RESEND_DOMAIN_VERIFIED`, `STOCK_LIVE_SEND_AUTHORIZATION`, `STOCK_INBOUND_AUTHORIZED`, `STOCK_WEBHOOK_SECRET`, `STOCK_TRUSTED_AUTHSERV_ID`, `STOCK_REQUIRE_MALWARE_SCAN` |
 | Buyer discovery | `BUYER_DISCOVERY_SEARXNG_URL`; code only: `BUYER_DISCOVERY_LIVE_ENABLED`, `BUYER_DISCOVERY_AI_AUTHORIZED`, `BUYER_DISCOVERY_SCHEDULE_AUTHORIZED`, `BUYER_SEARCH_PROVIDER`, `BUYER_CRAWLEE_ENABLED`, `BUYER_EMAIL_MODE` |
 | Buyer intent and matching | code only: `BUYER_INTENT_AI_AUTHORIZED`, `BUYER_MATCH_AI_AUTHORIZED` |

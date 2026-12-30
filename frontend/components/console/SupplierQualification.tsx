@@ -824,7 +824,7 @@ export default function SupplierQualification() {
       )}
       <details className="mt-5 rounded-lg border border-line bg-paper p-4">
         <summary className="cursor-pointer text-sm font-medium">
-          Gemini usage and availability
+          AI usage and availability
         </summary>
         <p className="my-3 text-xs text-stone">
           Supplier verification uses key #1. Market analysis uses key #2.
@@ -857,7 +857,7 @@ export default function SupplierQualification() {
           ))
         ) : (
           <p className="text-sm text-stone">
-            No Gemini usage has been recorded for this database.
+            No AI usage has been recorded for this database.
           </p>
         )}
       </details>
@@ -980,7 +980,7 @@ export default function SupplierQualification() {
                     className="mt-4 rounded-lg border border-line p-4"
                   >
                     <summary className="cursor-pointer text-sm font-medium">
-                      Source-linked Gemini annotations · {workload} ·{" "}
+                      Source-linked AI annotations · {workload} ·{" "}
                       {result.status}
                     </summary>
                     <p className="my-2 text-xs text-stone">

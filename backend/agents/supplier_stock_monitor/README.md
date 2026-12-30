@@ -87,7 +87,7 @@ Values are never shown here. See `context/email-safety-switches.md` for how they
 | `STOCK_MAIL_FROM`, `STOCK_REPLY_TO` | Sender and reply-to addresses |
 | `STOCK_TRUSTED_AUTHSERV_ID` | Server name trusted to vouch for a sender's identity |
 | `STOCK_REQUIRE_MALWARE_SCAN` | `true` rejects attachments if no scanner is installed. `UPLOAD_REQUIRE_MALWARE_SCAN=true` does the same for all uploads. `STOCK_ENVIRONMENT=production` always requires a scan |
-| `STOCK_GEMINI_KEY_NAME`, `STOCK_GEMINI_FREE_TIER_CONFIRMED` | Optional AI help (also needs `ai_enabled` in settings) |
+| `STOCK_GEMINI_KEY_NAME`, `STOCK_GEMINI_FREE_TIER_CONFIRMED` | Optional AI help with Gemini (also needs `ai_enabled` in settings). With `AI_PROVIDER=bedrock` only `ai_enabled` is needed |
 
 Operator settings (stored in `stock_settings`, edited on the Settings tab) include freshness days, follow-up timing, `daily_limit`, `automatic_drafts`, `ai_enabled`, `attachment_mb` and `retention_days`.
 

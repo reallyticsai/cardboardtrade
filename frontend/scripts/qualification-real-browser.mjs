@@ -57,7 +57,7 @@ try {
   await page.getByText(/Insufficient Comparable Data\. Research permitted public pages/).waitFor();
   await page.screenshot({ path: path.join(root, `deliverables/agent2-real-market-${phase}.png`), fullPage: true });
   result.checks.push('Market tab shows actual published ranges and insufficient comparable data');
-  await page.getByText('Gemini usage and availability', { exact: true }).click();
+  await page.getByText('AI usage and availability', { exact: true }).click();
   await page.getByText('GEMINI_API_KEY_3 · additional · Disabled', { exact: true }).waitFor();
   result.checks.push('Key #3 is disabled');
   assert.deepEqual(result.browser_errors, []);
