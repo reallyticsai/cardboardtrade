@@ -88,6 +88,7 @@ flags. Review the source beside each name for its default and required scope.
 | `STOCK_WEBHOOK_SECRET` | backend/agents/supplier_stock_monitor/mail.py |
 | `SUPPLIER_EMAIL_MODE` | backend/agents/supplier_discovery/portal.py, scripts/windows-pilot.ps1 |
 | `SUPPLIER_INVITE_DAYS` | backend/agents/supplier_discovery/portal.py, backend/agents/supplier_discovery/workspace.py |
+| `SUPPLIER_LIVE_SEND_AUTHORIZATION` | backend/agents/supplier_stock_monitor/mail.py |
 | `SUPPLIER_PUBLIC_URL` | backend/agents/supplier_discovery/portal.py, frontend/app/console/(app)/buyer-conversations/access/page.tsx, scripts/windows-pilot.ps1 |
 | `SUPPLIER_REQUIRE_MALWARE_SCAN` | backend/agents/supplier_discovery/portal.py |
 | `SUPPLIER_RESET_EMAIL_AUTHORIZED` | backend/agents/supplier_discovery/portal.py |

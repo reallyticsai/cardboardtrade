@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/trade/auth";
 import { readNotice, sealNotice } from "@/lib/trade/notice";
+import { TEST_MODE_INVITE } from "@/lib/trade/supplier-workspace";
 import type { SupplierChecklist } from "@/lib/trade/supplier-checklist";
 import { portal } from "@/lib/trade/supplier-portal";
 import { PageHead, Panel } from "@/components/console/ui";
@@ -56,6 +57,10 @@ async function mutate(id: string, form: FormData) {
     notFound();
   }
   const response = await portal(path, body, "admin").catch(() => null);
+  if (response?.ok && action === "invite") {
+    const mode = await response.json().then((result) => result.mode).catch(() => undefined);
+    if (mode !== "resend") redirect(`/console/vendors/${id}/management?error=1&msg=${encodeURIComponent(sealNotice(TEST_MODE_INVITE))}`);
+  }
   if (response?.ok) redirect(`/console/vendors/${id}/management?saved=1`);
   const detail: unknown = await response?.json().then((body) => body.detail).catch(() => undefined);
   const query = new URLSearchParams({ error: "1" });

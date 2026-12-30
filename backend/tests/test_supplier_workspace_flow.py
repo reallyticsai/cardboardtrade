@@ -1,9 +1,12 @@
 """Admin workspace endpoints for the supplier pages: enquiries, invitations, verification, inventory, directory."""
 import datetime as dt
+import json
 import re
 import sqlite3
 from contextlib import closing
 
+import httpx
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -120,19 +123,86 @@ def test_invitation_workspace_uses_mock_outbox(tmp_path, monkeypatch):
     mail = outbox.read_text().replace('=\n', '').replace('=3D', '=')
     token = re.search(r'token=([A-Za-z0-9_-]{43})', mail)[1]
     listing = admin.get(f'{BASE}/admin/invitations').json()
-    assert listing['counts'] == {'sent': 1} and listing['items'][0]['channel'] == 'mock outbox'
+    assert listing['counts'] == {'test only': 1} and listing['items'][0]['channel'] == 'mock outbox'
     detail = admin.get(f'{BASE}/admin/invitations/{sent.json()["id"]}').json()
     assert [e['action'] for e in detail['events']][:2] == ['Access email written to mock outbox', 'Access email submitted']
     # resend replaces the old link, which then stops working
     again = admin.post(f'{BASE}/admin/invitations', json={**target, 'resend': True}).json()
     assert public.post(f'{BASE}/register', json={'token': token, 'password': PASSWORD}).status_code == 400
     states = {row['id']: row['state'] for row in admin.get(f'{BASE}/admin/invitations').json()['items']}
-    assert states[sent.json()['id']] == 'revoked' and states[again['id']] == 'sent'
+    assert states[sent.json()['id']] == 'revoked' and states[again['id']] == 'test only'
     vendor_id = again['vendor_id']
     assert admin.post(f'{BASE}/admin/vendors/{vendor_id}/invitations/{again["id"]}/revoke').status_code == 200
     assert admin.get(f'{BASE}/admin/invitations', params={'state': 'revoked'}).json()['total'] == 2
     assert admin.get(f'{BASE}/admin/invitations', params={'state': 'bogus'}).status_code == 422
     assert public.get(f'{BASE}/admin/invitations').status_code == 401
+
+
+LIVE = {'SUPPLIER_EMAIL_MODE': 'resend', 'SUPPLIER_LIVE_SEND_AUTHORIZATION': 'authorized', 'STOCK_RESEND_DOMAIN_VERIFIED': 'true',
+        'RESEND_API_KEY': 'fixture-key', 'SUPPLIER_PUBLIC_URL': 'https://example.test', 'CARDBOARD_DISABLE_PROVIDERS': '1'}
+
+
+def live_invite(tmp_path, monkeypatch, status=200, **changes):
+    """An approved supplier with a working link, live email settings and a fake Resend."""
+    app, path = build(tmp_path, monkeypatch)
+    for name in ('STOCK_ENVIRONMENT', 'STOCK_LIVE_SEND_AUTHORIZATION', 'CARDBOARD_RECOVERY_MODE'):
+        monkeypatch.delenv(name, raising=False)
+    admin = TestClient(app, cookies={'cp_session': 'admin'})
+    application = apply(admin, 'Live Ltd', 'live@example.test')
+    admin.post(f'{APPS}/applications/{application}/review', json={'action': 'Approved', 'reason': 'ok'})
+    first = admin.post(f'{BASE}/admin/invitations', json={'application_id': application}).json()
+    for name, value in {**LIVE, **changes}.items():
+        monkeypatch.setenv(name, value)
+    calls, original = [], httpx.Client
+
+    def answer(request):
+        calls.append(request)
+        return httpx.Response(status, json={'id': 'fixture-id'})
+    monkeypatch.setattr(httpx, 'Client', lambda **kwargs: original(transport=httpx.MockTransport(answer), **kwargs))
+
+    def send(authorization='SEND LIVE'):
+        return admin.post(f'{BASE}/admin/invitations', json={'application_id': application, 'resend': True, 'authorization': authorization})
+
+    def states():
+        return {row['id']: row['state'] for row in admin.get(f'{BASE}/admin/invitations').json()['items']}
+    return send, states, calls, first['id']
+
+
+def test_live_invitation_has_its_own_switch(tmp_path, monkeypatch):
+    send, states, calls, first = live_invite(tmp_path, monkeypatch)
+    sent = send()
+    assert sent.status_code == 200 and sent.json()['mode'] == 'resend', sent.text
+    body = json.loads(calls[0].content)
+    assert len(calls) == 1 and str(calls[0].url) == 'https://api.resend.com/emails' and body['to'] == ['live@example.test']
+    assert 'https://example.test/supplier/register?token=' in body['text']
+    assert states() == {first: 'revoked', sent.json()['id']: 'sent'}
+    # The same settings must not switch on stock emails or drafts.
+    from agents.supplier_stock_monitor import mail
+    assert mail.config()['mode'] == 'mock' and not mail.config()['live_ready'] and mail.resend_key() == ''
+    with pytest.raises(ValueError):
+        mail.ResendOutbound().submit({}, 'fixture', 'SEND LIVE')
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize('name', ['SUPPLIER_LIVE_SEND_AUTHORIZATION', 'STOCK_RESEND_DOMAIN_VERIFIED', 'RESEND_API_KEY'])
+def test_incomplete_live_setup_gives_the_reason_and_keeps_the_old_link(tmp_path, monkeypatch, name):
+    send, states, calls, first = live_invite(tmp_path, monkeypatch, **{name: ''})
+    refused = send()
+    assert refused.status_code == 503 and name in refused.json()['detail'] and 'fixture-key' not in refused.text
+    assert states() == {first: 'test only'} and not calls
+
+
+def test_live_invitation_needs_confirmation(tmp_path, monkeypatch):
+    send, states, calls, first = live_invite(tmp_path, monkeypatch)
+    refused = send('')
+    assert refused.status_code == 409 and 'SEND LIVE' in refused.json()['detail']
+    assert states() == {first: 'test only'} and not calls
+
+
+def test_refused_by_resend_is_shown_as_failed(tmp_path, monkeypatch):
+    send, states, calls, first = live_invite(tmp_path, monkeypatch, status=403)
+    assert send().status_code == 503 and len(calls) == 1
+    assert sorted(states().values()) == ['failed', 'revoked']
 
 
 def test_manager_creates_single_use_manual_invitation(tmp_path, monkeypatch):

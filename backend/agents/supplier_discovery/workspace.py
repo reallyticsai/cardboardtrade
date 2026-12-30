@@ -59,10 +59,10 @@ def reviewers(conn):
 
 STAGE = """CASE WHEN t.consumed_at IS NOT NULL THEN 'accepted' WHEN t.revoked_at IS NOT NULL THEN 'revoked'
   WHEN t.expires_at<=:now THEN 'expired' WHEN t.status IN ('Queued','Link created') THEN 'pending'
-  WHEN t.status IN ('Sent','Test accepted') THEN 'sent' WHEN t.status='Delivered' THEN 'delivered'
+  WHEN t.status='Test accepted' THEN 'test only' WHEN t.status='Sent' THEN 'sent' WHEN t.status='Delivered' THEN 'delivered'
   WHEN t.status IN ('Failed','Uncertain','Bounced','Complained','Delivery Failed') THEN 'failed'
   WHEN t.status='Delivery Delayed' THEN 'delayed' ELSE lower(t.status) END"""
-STAGES = ['pending', 'sent', 'delivered', 'delayed', 'failed', 'accepted', 'expired', 'revoked']
+STAGES = ['pending', 'test only', 'sent', 'delivered', 'delayed', 'failed', 'accepted', 'expired', 'revoked']
 
 
 @router.get('/admin/invitations')
