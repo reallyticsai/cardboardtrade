@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Pill } from "../ui";
+import { Unread } from "./Card";
 import type { Kpi } from "@/lib/trade/dashboard";
 
 /*
- * Grouped number cards for the console home. Each card shows one real value, links to its records page, and,
+ * Number cards for the full report. Each card shows one real value, links to its records page, and,
  * when the value is zero or could not be read, says why and what to do next.
  */
-const shown = (v: Kpi["value"]) => (typeof v === "number" ? Math.round(v).toLocaleString("en-US") : v ?? "—");
+const shown = (v: NonNullable<Kpi["value"]>) => (typeof v === "number" ? Math.round(v).toLocaleString("en-US") : v);
 
-function Card({ k }: { k: Kpi }) {
+function NumberBox({ k }: { k: Kpi }) {
   const unread = k.value == null;
   const zero = k.value === 0;
   const body = (
@@ -18,37 +19,24 @@ function Card({ k }: { k: Kpi }) {
         <p className="text-[13px] text-stone">{k.label}</p>
         {k.demo && <Pill tone="muted">{k.key === "test-records" ? "Test" : "Demo"}</Pill>}
       </div>
-      <p data-metric={k.key} data-value={unread ? "unreadable" : String(k.value)} className={`mt-1 text-[1.75rem] leading-none tabular-nums ${unread ? "text-stone" : ""}`}>{shown(k.value)}</p>
-      {k.sub && <p className="mt-1.5 text-[12px] leading-snug text-stone">{k.sub}</p>}
+      <p data-metric={k.key} data-value={unread ? "unreadable" : String(k.value)} className="mt-2 flex min-h-8 items-center text-[28px] font-bold leading-8 tracking-[-0.02em]">{k.value == null ? <Unread className="text-[15px] font-semibold tracking-normal" /> : shown(k.value)}</p>
+      {k.sub && <p className="mt-1 text-[13px] leading-snug text-stone">{k.sub}</p>}
     </>
   );
   return (
-    <li className="flex min-w-0 flex-col rounded-[8px] border border-line bg-paper">
-      {k.href ? <Link href={k.href} className="block rounded-t-[8px] px-4 pb-2 pt-3 hover:bg-bone">{body}</Link> : <div className="px-4 pb-2 pt-3">{body}</div>}
+    <li className="flex min-w-0 flex-col overflow-hidden rounded-[12px] border border-line bg-paper">
+      {k.href ? <Link href={k.href} className="block grow p-5 hover:bg-bone/60">{body}</Link> : <div className="grow p-5">{body}</div>}
       {(zero || unread) && (
-        <div className="mt-auto border-t border-line/70 px-4 py-2.5 text-[12px] leading-snug">
-          {unread
-            ? <p className="text-[#a12d16]" role="alert">{k.error ?? "This number could not be read. It is not zero."}</p>
-            : k.why && <p className="text-stone">{k.why}</p>}
-          {k.next && <Link href={k.next.href} className="mt-1.5 inline-flex items-center gap-1 font-medium text-accent hover:underline">{k.next.label}<ArrowRight className="size-3" aria-hidden /></Link>}
+        <div className="border-t border-line/70 px-5 py-3 text-[13px] leading-snug">
+          {unread ? k.error && <p className="text-[#a12d16]">{k.error}</p> : k.why && <p className="text-stone">{k.why}</p>}
+          {k.next && <Link href={k.next.href} className="mt-1.5 inline-flex items-center gap-1 font-medium text-accent-deep hover:underline">{k.next.label}<ArrowRight className="size-3.5" aria-hidden /></Link>}
         </div>
       )}
     </li>
   );
 }
 
-export default function KpiGrid({ kpis }: { kpis: Kpi[] }) {
-  const groups = [...new Set(kpis.map((k) => k.group))];
-  return (
-    <div className="grid gap-6">
-      {groups.map((g) => (
-        <section key={g} aria-label={g}>
-          <h2 className="mb-2 text-base font-medium">{g}</h2>
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {kpis.filter((k) => k.group === g).map((k) => <Card key={k.key} k={k} />)}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
+export default function KpiGrid({ label, kpis }: { label: string; kpis: Kpi[] }) {
+  if (!kpis.length) return null;
+  return <ul aria-label={label} className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">{kpis.map((k) => <NumberBox key={k.key} k={k} />)}</ul>;
 }

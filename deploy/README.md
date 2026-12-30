@@ -45,6 +45,15 @@ The Compose API uses `CARDBOARD_PROFILE=store` and includes the supplier portal.
 4. Keep `STOCK_EMAIL_MODE=mock` unless the owner has explicitly approved live email.
 5. Check health with `GET /readyz` on the API. It returns 503 if the DB doesn't answer or an enabled worker has stopped.
 
+## Security settings before the site is public
+
+1. Put one HTTPS proxy in front of the website. It must add the visitor's address to `X-Forwarded-For`. Keep `TRUSTED_PROXY_HOPS=1`. Sign-in limits then count each visitor separately. With more proxies, raise the number.
+2. Set `PUBLIC_ORIGIN` to the `https://` address. The site then tells browsers to use HTTPS only.
+3. Never publish the backend port (8000). Only the website may reach it, because it trusts the visitor address the website sends.
+4. Install ClamAV in both images, then set `UPLOAD_REQUIRE_MALWARE_SCAN=true`. Until then, uploads are stored without a virus check. Test an upload of each kind afterwards: `clamscan` loads its whole virus list for every file and can be too slow. The backend waits 20 seconds for it and the buyer PDF form waits 10 seconds.
+5. Leave `CARDBOARD_API_DOCS` empty.
+6. Keep `backend/.env` and `frontend/.env.local` readable only by the account that runs the site.
+
 ## Limits (read this before scaling)
 
 - **One machine only.** All containers share one SQLite file. Don't put the volume on network storage, and don't run these containers on different machines. Several machines need PostgreSQL first (Stage 2 in [MICROSERVICES_READINESS.md](../docs/architecture/MICROSERVICES_READINESS.md)).

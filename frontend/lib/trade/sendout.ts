@@ -25,10 +25,17 @@ export function includedMatches(s: Sendout) {
   return sendoutMatches(s).filter((m) => !m.excluded && !ex.has(m.buyer.id) && itemsForOptions(m.items, o).length > 0);
 }
 
+/** SQL: true unless the message is going out right now. sendAll marks it by setting sent_at (see the claim there). */
+export const NOT_SENDING = "(sent_at IS NULL OR sent_at < datetime('now','-10 minutes'))";
+
 /** (Re)build one message per included buyer. Messages the user edited by hand are kept unless `force`. */
 export function generateMessages(sendoutId: number, force = false) {
   const d = db();
-  const s = getSendout(sendoutId)!;
+  const s = getSendout(sendoutId);
+  if (!s || s.status !== "draft") return;
+  // Once any message has gone out (or is going out now), the list is history: never delete or rebuild it.
+  if (d.prepare(`SELECT 1 FROM sendout_messages WHERE sendout_id = ? AND (status IN ('sent','outbox','replied')
+      OR (status = 'queued' AND NOT ${NOT_SENDING}))`).get(sendoutId)) return;
   const sender = d.prepare("SELECT name FROM users WHERE id = ?").get(s.sender_id ?? s.created_by) as { name: string } | undefined;
   const o = optionsOf(s.options);
   const matches = includedMatches(s);
@@ -70,7 +77,7 @@ export async function sendAll(sendoutId: number, userId: number) {
     if (msg.status !== "queued") continue;
     // Claim the message so a double submit cannot deliver it twice. The status check only allows 'queued', so the claim
     // is a timestamp in sent_at (a claim older than 10 minutes counts as abandoned after a crash). Final statuses are unchanged.
-    const claim = d.prepare("UPDATE sendout_messages SET sent_at = datetime('now') WHERE id = ? AND status = 'queued' AND (sent_at IS NULL OR sent_at < datetime('now','-10 minutes'))").run(msg.id);
+    const claim = d.prepare("UPDATE sendout_messages SET sent_at = datetime('now') WHERE id = ? AND status = 'queued' AND " + NOT_SENDING).run(msg.id);
     if (claim.changes !== 1) continue;
     try {
       const m = byBuyer.get(msg.buyer_id);

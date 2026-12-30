@@ -42,6 +42,11 @@ export const fmtInt = (n: number | null | undefined) => (n == null ? "—" : Mat
 export const fmtDate = (s: string | null | undefined) => (s ? new Date(s.includes("T") ? s : s.replace(" ", "T") + "Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 export const fmtDateTime = (s: string | null | undefined) => (s ? new Date(s.includes("T") ? s : s.replace(" ", "T") + "Z").toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 
+/** Date and time in Pakistan, whatever time zone the server runs in. */
+export const fmtLahore = (s: string | null | undefined) => (s ? new Date(s.includes("T") ? s : s.replace(" ", "T") + "Z").toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" }) : "—");
+/** A number with its unit, given in the plural: 1 enquiry, 2 enquiries. */
+export const counted = (n: number, units: string) => `${n.toLocaleString("en-US")} ${n === 1 ? units.replace(/ies$/, "y").replace(/(ch|sh|x)es$/, "$1").replace(/s$/, "") : units}`;
+
 /** Placeholder bars while a dashboard loads. Announced to screen readers as a status. */
 export function LoadingSkeleton({ label = "Loading…", rows = 4 }: { label?: string; rows?: number }) {
   return (

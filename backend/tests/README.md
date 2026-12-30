@@ -1,7 +1,7 @@
 # Backend tests
 
 > What each test file covers, how to run them, and which scripts here are manual or touch real services.
-> Last verified against code: 2026-12-01
+> Last verified against code: 2026-12-29 (new access tests; the rest 2026-12-01)
 
 ## How to run
 From the repo root:
@@ -42,6 +42,7 @@ So the normal test run cannot spend provider credits or send email. Many tests a
 | `test_flat_gemini_schemas.py` | The flat JSON schemas sent to Gemini | `supplier_qualification` |
 | `test_catalog_intake.py` | Catalog file import, parsing, normalising, publishing | `agents/supplier_catalog_intake` |
 | `test_stock_monitor.py` | Stock requests, proposals, workflow, drafts | `agents/supplier_stock_monitor` |
+| `test_access_and_limits.py` | Every route refuses a signed-out caller, password hashing, request limits, Sales and buyer access rules, webhook and virus-scan rules | `core`, `main.py`, `buyer_rfq`, `supplier_discovery` |
 | `test_hardening_batch.py` | Draft send suppression, opt-out/decline handling, Pakistan eligibility, duplicate draft, follow-up timing | `agents/supplier_stock_monitor` |
 | `test_hardening_batch_b.py` | Portal confirm date, diagnostics, duplicate matching, catalog preload, qualification queue, new indexes | `supplier_discovery`, `supplier_catalog_intake`, `supplier_qualification` |
 | `test_email_drafts.py` | Email draft safety (mail handling) | `supplier_stock_monitor` (`drafts.py`, `mail.py`) |

@@ -1,7 +1,7 @@
 # Supplier Stock Monitor (Agent #4)
 
 > Asks suppliers by email whether their stock is still real, reads their replies, and lets an Admin approve any change to inventory.
-> Last verified against code: 2026-12-02
+> Last verified against code: 2026-12-29
 
 ## What it does
 An Admin picks an approved supplier and some of its products. The module writes a polite enquiry email as a **draft**. The Admin reviews and approves it. Nothing is sent until the Admin approves it and the email safety switches allow it. When the supplier replies, the module reads the email and any CSV, XLSX or PDF attachment, and proposes changes to quantity, price, lead time and so on. The Admin approves each change field by field before inventory is updated.
@@ -86,7 +86,7 @@ Values are never shown here. See `context/email-safety-switches.md` for how they
 | `STOCK_WEBHOOK_SECRET` | Signing secret for webhook checks |
 | `STOCK_MAIL_FROM`, `STOCK_REPLY_TO` | Sender and reply-to addresses |
 | `STOCK_TRUSTED_AUTHSERV_ID` | Server name trusted to vouch for a sender's identity |
-| `STOCK_REQUIRE_MALWARE_SCAN` | `true` rejects attachments if no scanner is installed |
+| `STOCK_REQUIRE_MALWARE_SCAN` | `true` rejects attachments if no scanner is installed. `UPLOAD_REQUIRE_MALWARE_SCAN=true` does the same for all uploads. `STOCK_ENVIRONMENT=production` always requires a scan |
 | `STOCK_GEMINI_KEY_NAME`, `STOCK_GEMINI_FREE_TIER_CONFIRMED` | Optional AI help (also needs `ai_enabled` in settings) |
 
 Operator settings (stored in `stock_settings`, edited on the Settings tab) include freshness days, follow-up timing, `daily_limit`, `automatic_drafts`, `ai_enabled`, `attachment_mb` and `retention_days`.
@@ -130,7 +130,7 @@ Related open questions: OQ-005, OQ-012, OQ-013, OQ-017 (#1, #9), OQ-020, in [doc
 - `workflow_console.py` is about buyer RFQs and Buyer Intent, not stock. Its folder is probably wrong.
 - The inbox can create buyer RFQs on its own with a simple text matcher, which overlaps with the Buyer RFQ module.
 - The `buyer_linked` count on the stock summary is always 0.
-- Outbound draft attachments are not malware scanned. Inbound reply attachments are scanned only if `clamscan` is installed, unless `STOCK_REQUIRE_MALWARE_SCAN=true`.
+- Outbound draft attachments are not malware scanned. Inbound reply attachments are scanned only if `clamscan` is installed, unless a scan is required (see `STOCK_REQUIRE_MALWARE_SCAN`).
 - How environment variables get loaded from `.env` is not visible in this module (unclear).
 
 ## Hardening notes (2026-11-29)

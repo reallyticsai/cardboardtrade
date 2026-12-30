@@ -11,6 +11,7 @@ from agents.buyer_discovery.geography import countries, normalized
 from core.auth import admin
 from agents.supplier_discovery.storage import connection, database_fingerprint, key, now
 from core import profit_policy
+from core.passwords import hash_password
 from core.roles import ConsoleRole
 from .api import enforce_action
 from .pricing import StrictModel
@@ -29,14 +30,14 @@ class UserCreate(StrictModel):
     email: str = Field(max_length=254,pattern=r'^\S+@\S+\.\S+$')
     initials: str = Field(min_length=1,max_length=3)
     role: ConsoleRole
-    password: SecretStr = Field(min_length=8,max_length=512)
+    password: SecretStr = Field(min_length=12,max_length=128)
 
 
 class UserChange(StrictModel):
     version: str = Field(pattern=r'^[a-f0-9]{64}$')
     role: ConsoleRole
     active: bool
-    password: Optional[SecretStr] = Field(None,min_length=8,max_length=512)
+    password: Optional[SecretStr] = Field(None,min_length=12,max_length=128)
 
 
 def version(values):
@@ -115,12 +116,6 @@ def record(conn, user, kind, resource, before, after):
                                                 'new_version':version(after)}),now()))
 
 
-def password_hash(password):
-    salt = secrets.token_hex(16)
-    encoded = hashlib.scrypt(password.get_secret_value().encode(),salt=salt.encode(),n=16384,r=8,p=1,dklen=32)
-    return salt+':'+encoded.hex()
-
-
 @router.post('/legacy/users', dependencies=[Depends(confirm_database)])
 def create_user(change: UserCreate, user=Depends(admin)):
     with connection() as conn:
@@ -131,7 +126,7 @@ def create_user(change: UserCreate, user=Depends(admin)):
         proposed = [change.name,email,change.initials,change.role]
         enforce_action(conn,'agent_configuration','create-user',user['id'],version(proposed))
         identity = conn.execute('INSERT INTO users(name,email,initials,role,password_hash) VALUES(?,?,?,?,?)',
-                                (*proposed,password_hash(change.password))).lastrowid
+                                (*proposed,hash_password(change.password.get_secret_value()))).lastrowid
         record(conn,user,'Console account created',identity,[],[change.role,1])
         return {'changed':True}
 
@@ -156,7 +151,7 @@ def update_user(identity: int, change: UserChange, user=Depends(admin)):
             conn.execute('UPDATE users SET role=?,active=? WHERE id=?',(*after,identity))
         else:
             conn.execute('UPDATE users SET role=?,active=?,password_hash=? WHERE id=?',
-                         (*after,password_hash(change.password),identity))
+                         (*after,hash_password(change.password.get_secret_value()),identity))
         conn.execute('DELETE FROM sessions WHERE user_id=?',(identity,))
         record(conn,user,'Console account updated',identity,visible,after)
         return {'changed':True}

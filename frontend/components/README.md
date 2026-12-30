@@ -1,7 +1,7 @@
 # Components
 
 > Marketing site components, console components and shared UI.
-> Last verified against code: 2026-12-27
+> Last verified against code: 2026-12-29
 
 ## Marketing components (`components/`)
 These build the public page `app/page.tsx` in this order: `Header`, `Hero`, `ProductMarquee`, `ModernTouch`, `Comparison`, `BuyerSeller`, `Products`, `SmartMatching`, `ExportMap`, `Faq`, `ContactForm`, `Footer`.
@@ -35,14 +35,16 @@ The old, unused `BuyerDiscovery.tsx` and `BuyerRFQDashboard.tsx` were deleted on
 ## Shared console UI
 | File | What it does |
 |---|---|
-| `ui.tsx` | Shared bits: `PageHead`, `Panel` (it is `relative`, so hidden labels stay inside a scrolling table), `Pill`, `statusTone`, `Stat`, `Th`, `Td`, and format helpers `fmtInt`, `fmtDate`, `fmtDateTime` |
+| `ui.tsx` | Shared bits: `PageHead`, `Panel` (it is `relative`, so hidden labels stay inside a scrolling table), `Pill`, `statusTone`, `Stat`, `Th`, `Td`, and format helpers `fmtInt`, `fmtDate`, `fmtDateTime`, `fmtLahore` (Pakistan time on any server), `counted` (1 enquiry, 2 enquiries) |
 | `ui.tsx` also has | `LoadingSkeleton` (grey bars while a dashboard loads; added 2026-12-01) |
 | `Sidebar.tsx` | Left menu: Dashboard and seven sections, from `lib/trade/navigation.ts`. On a phone it is a collapsible menu. |
 | `AgentStatusPanel.tsx` | Status block above every agent dashboard: backend connection, setup, worker, execution, waiting reviews, last failure, related records. Reads real data only. |
 | `AgentOverview.tsx` | AI Control Center cards. Shows the same facts per agent. "Not connected", "never run" and "failed" are different labels. |
 | `SectionNav.tsx` | The tabs at the top of each menu section. Reads `lib/trade/navigation.ts` |
-| `Tabs.tsx` | `TabBar` and `useUrlTab`: tabs inside a page, kept in the address as `?tab=` |
-| `charts.tsx` | `ChartCard`, `BarList`, `StackedColumns`. Drawn without a library. Charts can show their numbers as a table |
+| `Tabs.tsx` | `TabBar` and `useUrlTab`: tabs inside a page, kept in the address as `?tab=`. `showInRow` brings a tab into view sideways without moving the page (also used by `SectionNav.tsx`) |
+| `charts.tsx` | `AreaChart`, `BarList`, `StackedColumns`, `ChartCard`. Drawn without a library. Orange first, ink second, red only for failures. Every chart has a hover box that also opens by tap and by keyboard (arrow keys on the area chart). `ChartCard` can show its numbers as a table |
+| `useDismiss.ts` | Closes a small box on Escape or a press outside. Used by the charts and the alert bell |
+| `dashboard/` | Parts of the console home and the full report. `Card` is the shared card: 12px corners, 20px padding, "View full" link. `EmptyPicture` is for no data, `Unread` is for a failed read |
 | `DataTable.tsx` | Table with search, one filter and pages, for rows already loaded |
 | `CourierRates.tsx` | Courier rates page: upload, search and filter the newest file. Also compares countries at one weight |
 | `Steps.tsx` | Step bar for the four-step sendout flow |

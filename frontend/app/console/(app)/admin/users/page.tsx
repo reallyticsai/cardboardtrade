@@ -4,6 +4,7 @@ import { roleLabels, type ConsoleRole } from "@/lib/trade/roles";
 import { sectionsFor } from "@/lib/trade/navigation";
 import { Notice } from "@/components/console/workspace";
 import { requireUser } from "@/lib/trade/auth";
+import { readNotice, sealNotice } from "@/lib/trade/notice";
 import { redirect } from "next/navigation";
 import { recordVersion, saveLegacy } from "@/lib/trade/legacy-actions";
 import { PageHead, Panel, Pill, Td, Th, fmtDate } from "@/components/console/ui";
@@ -19,7 +20,7 @@ async function addUser(fd: FormData) {
     initials:(field("initials") || name.split(" ").map(word => word[0]).join("")).slice(0,3).toUpperCase(),
     password:fd.get("password")});
   revalidatePath("/console/admin/users");
-  redirect(`/console/admin/users?${error ? "saveError=" + encodeURIComponent(error) : "saved=1"}`);
+  redirect(`/console/admin/users?${error ? "saveError=" + encodeURIComponent(sealNotice(error)) : "saved=1"}`);
 }
 async function updateUser(id: number, version: string, fd: FormData) {
   "use server";
@@ -27,7 +28,7 @@ async function updateUser(id: number, version: string, fd: FormData) {
   const error = await saveLegacy(`users/${id}`,{version,role:fd.get("role"),active:fd.get("active")==="on",
     password:fd.get("password") || null});
   revalidatePath("/console/admin/users");
-  redirect(`/console/admin/users?${error ? "saveError=" + encodeURIComponent(error) : "saved=1"}`);
+  redirect(`/console/admin/users?${error ? "saveError=" + encodeURIComponent(sealNotice(error)) : "saved=1"}`);
 }
 
 export default async function Users({searchParams}: {searchParams: Promise<{saveError?: string; saved?: string}>}) {
@@ -37,7 +38,7 @@ export default async function Users({searchParams}: {searchParams: Promise<{save
   return (
     <>
       <PageHead title="Users & Roles" sub="Add staff accounts and set what each person can do." />
-      {saveError && <Notice tone="bad">{saveError}</Notice>}
+      {saveError && <Notice tone="bad">{readNotice(saveError)}</Notice>}
       {saved && <Notice tone="good">Account saved.</Notice>}
       <Panel className="mb-5 overflow-x-auto">
         <table className="w-full"><thead><tr><Th>Name</Th><Th>Email</Th><Th>Initials</Th><Th>Role</Th><Th>Active</Th><Th>New password</Th><Th>Since</Th><Th><span className="sr-only">Save</span></Th></tr></thead>
@@ -48,7 +49,7 @@ export default async function Users({searchParams}: {searchParams: Promise<{save
                 <Td className="font-medium"><span>{u.name}</span>{u.id === me.id && <span className="ml-2"><Pill tone="muted">you</Pill></span>}</Td><Td>{u.email}</Td><Td>{u.initials}</Td>
                 <Td><select form={form} name="role" defaultValue={u.role} aria-label={`Role for ${u.name}`} className="field !min-h-9 !w-44 !py-1 text-sm">{Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Td>
                 <Td><label className="flex min-h-9 items-center gap-2"><input form={form} type="checkbox" name="active" defaultChecked={!!u.active} className="size-4 accent-accent" aria-label="Active" />Active</label></Td>
-                <Td><input form={form} name="password" type="password" placeholder="leave blank" minLength={8} aria-label={`New password for ${u.name}`} className="field !min-h-9 !w-40 !py-1 text-sm" /></Td>
+                <Td><input form={form} name="password" type="password" placeholder="leave blank" minLength={12} maxLength={128} aria-label={`New password for ${u.name}`} className="field !min-h-9 !w-40 !py-1 text-sm" /></Td>
                 <Td className="text-stone">{fmtDate(u.created_at)}</Td>
                 <Td>
                   <form id={form} action={updateUser.bind(null,u.id,recordVersion([u.role,u.active,u.password_hash]))}>
@@ -66,7 +67,7 @@ export default async function Users({searchParams}: {searchParams: Promise<{save
           <label className="md:col-span-2"><span className="field-label">Email</span><input name="email" type="email" required placeholder="Email" className="field" /></label>
           <label><span className="field-label">Initials (optional)</span><input name="initials" placeholder="Initials" className="field" /></label>
           <label><span className="field-label">Role</span><select name="role" className="field">{Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          <label className="md:col-span-2"><span className="field-label">Password</span><input name="password" type="password" required minLength={8} placeholder="Password (8+ chars)" className="field" /></label>
+          <label className="md:col-span-2"><span className="field-label">Password</span><input name="password" type="password" required minLength={12} maxLength={128} placeholder="Password (12+ characters)" className="field" /></label>
           <button className="btn btn-ink md:col-span-1">Add user</button>
         </form>
       </Panel>

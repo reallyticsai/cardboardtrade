@@ -41,11 +41,11 @@ export default function DataTable({ columns, rows, filterKey, pageSize = 10, lab
           <thead><tr>{columns.map((c) => {
             const on = sort?.key === c.key;
             return <th key={c.key} aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className={`whitespace-nowrap border-b border-line px-4 py-2.5 text-[13px] font-medium text-stone ${c.numeric ? "text-right" : "text-left"}`}>
-              <button type="button" className="hover:text-ink" onClick={() => { setSort({ key: c.key, dir: on && sort.dir === 1 ? -1 : 1 }); setPage(1); }}>{c.label}<span aria-hidden className="ml-1 inline-block w-2">{on ? (sort.dir === 1 ? "↑" : "↓") : ""}</span></button></th>;
+              <button type="button" className="hover:text-ink" onClick={() => { setSort({ key: c.key, dir: on && sort.dir === 1 ? -1 : 1 }); setPage(1); }}>{!c.numeric && c.label}<span aria-hidden className={`inline-block w-2 ${c.numeric ? "mr-1" : "ml-1"}`}>{on ? (sort.dir === 1 ? "↑" : "↓") : ""}</span>{c.numeric && c.label}</button></th>;
           })}</tr></thead>
           <tbody>{found.slice((current - 1) * pageSize, current * pageSize).map((r, i) => <tr key={i} className="hover:bg-bone/60">{columns.map((c) => {
             const v = view(r[c.key]);
-            return <Td key={c.key} className={`!px-4 ${c.numeric ? "text-right tabular-nums" : ""} ${c.wrap ? "!whitespace-normal" : ""} ${v.bad ? "text-[#a12d16]" : ""}`}>{v.href ? <Link href={v.href} className="hover:underline" {...(v.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{v.text}</Link> : v.text}{v.note && <span className="block text-[12px] text-stone">{v.note}</span>}</Td>;
+            return <Td key={c.key} className={`!px-4 ${c.numeric ? "text-right tabular-nums" : ""} ${c.wrap ? "!whitespace-normal max-sm:min-w-56" : ""} ${v.bad ? "text-[#a12d16]" : ""}`}>{v.href ? <Link href={v.href} className="hover:underline" {...(v.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{v.text}</Link> : v.text}{v.note && <span className="block text-[12px] text-stone">{v.note}</span>}</Td>;
           })}</tr>)}</tbody>
         </table>
       </div>

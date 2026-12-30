@@ -1,7 +1,7 @@
 # Frontend (marketing site and operator console)
 
 > One Next.js app. It has the public website and the staff console. It also reads and writes the shared SQLite database.
-> Last verified against code: 2026-11-29
+> Last verified against code: 2026-12-29 (public form and page protection; the rest 2026-11-29)
 
 ## What it does
 The public site (`/`) shows the company and takes enquiries. The console (`/console`) is for staff. They upload supplier stock lists, match buyers, send offers and watch the AI agents. The console reads and writes the shared SQLite file `data/trade.db` directly. For the AI agents it calls the FastAPI backend (port 8000) through proxy routes.
@@ -42,7 +42,7 @@ Run these from the `frontend/` folder.
 | `npm run video:audio` | Runs `video/audio.mjs` |
 
 ### What `npm run build` really does
-`scripts/console-build.mjs` runs `next build`. Then it writes `console-build.json` into the build folder. That file holds the build id and a SHA-256 "source fingerprint". The fingerprint covers `app`, `components`, `lib`, `public`, and a few config files. With `--check`, the script compares the saved fingerprint to the current source. If a build fails, the old proof file is deleted first. The build folder is `.next` by default. The env vars `STOCK_QA_DIST_DIR` or `CATALOG_QA_DIST_DIR` can pick a `.next-*` folder instead.
+`scripts/console-build.mjs` runs `next build`. Then it writes `console-build.json` into the build folder. That file holds the build id and a SHA-256 "source fingerprint". The fingerprint covers `app`, `components`, `lib`, `public`, `proxy.ts`, and a few config files. With `--check`, the script compares the saved fingerprint to the current source. If a build fails, the old proof file is deleted first. The build folder is `.next` by default. The env vars `STOCK_QA_DIST_DIR` or `CATALOG_QA_DIST_DIR` can pick a `.next-*` folder instead.
 
 ## Folder map
 | Folder | What is in it |
@@ -86,7 +86,7 @@ Each agent has a route like `app/api/console/<agent>/[...path]/route.ts`. The br
 
 `POST /api/request` accepts up to eight attachments at 10 MiB each, with an 81 MiB request cap that includes form fields and multipart overhead. It checks attachment types before creating a directory. A failed write or database save cleans up files from that submission. Successful records keep the existing enquiry and supplier intake links.
 
-The local SQLite limit is 60 requests per 15-minute window across the form. With a trusted proxy configured through `TRUSTED_PROXY_HOPS`, each visitor can make up to six requests per window. Without a trusted address the shared limit applies. A 429 response includes `Retry-After`.
+The local SQLite limit is 300 requests per 15-minute window across the form. With a trusted proxy configured through `TRUSTED_PROXY_HOPS`, each visitor can make up to six requests per window. Without a trusted address the shared limit applies. A 429 response includes `Retry-After`. All visitors together can store 500 MB of attachments per day, and one visitor 100 MB. Page protection is described in [lib/trade/context/web-security.md](lib/trade/context/web-security.md).
 
 To run the integration regression, build the frontend, then run `ENQUIRY_QA_SOURCE_DB=/absolute/path/to/staging/trade.db node --test scripts/enquiry-request.test.mjs` from `frontend/`. The test makes and removes its own disposable copy, uses loopback, disables providers and mocks email.
 

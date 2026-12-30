@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 
 /**
@@ -18,12 +18,21 @@ export function useUrlTab<T extends string>(tabs: readonly T[], initial: T): [T,
   return [active, change];
 }
 
+/** Bring a tab into view in a row that scrolls sideways. Unlike scrollIntoView it never moves the page, so a link to #part still lands there. */
+export function showInRow(row: HTMLElement | null, tab: HTMLElement | null) {
+  if (!row || !tab) return;
+  const b = row.getBoundingClientRect(), t = tab.getBoundingClientRect();
+  if (t.left < b.left || t.right > b.right) row.scrollLeft += t.left - b.left - (b.width - t.width) / 2;
+}
+
 /** Tabs inside one screen. Arrow keys, Home and End move between them. Pair with a role="tabpanel" that has `panelId`. */
 export function TabBar<T extends string>({ label, tabs, active, onChange, panelId, idPrefix, names }: {
   label: string; tabs: readonly T[]; active: T; onChange: (next: T) => void; panelId?: string; idPrefix?: string; names?: Partial<Record<T, string>>;
 }) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => { showInRow(row.current, row.current?.querySelector<HTMLElement>('[aria-selected="true"]') ?? null); }, [active]);
   return (
-    <div role="tablist" aria-label={label} className="mb-5 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin]" onKeyDown={(event) => {
+    <div ref={row} role="tablist" aria-label={label} className="mb-5 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin]" onKeyDown={(event) => {
       const at = tabs.indexOf(active), last = tabs.length - 1;
       const next = event.key === "ArrowRight" ? (at === last ? 0 : at + 1) : event.key === "ArrowLeft" ? (at === 0 ? last : at - 1)
         : event.key === "Home" ? 0 : event.key === "End" ? last : -1;

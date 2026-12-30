@@ -26,6 +26,7 @@ const agent = (id: string) => `/console/admin/agents/${id}`;
 export const SECTIONS: readonly NavSection[] = [
   { id: "dashboard", label: "Dashboard", tabs: [
     { id: "overview", label: "Overview", href: "/console", roles: ["admin", "sales", "supplier_manager", "finance"], exact: true },
+    { id: "reports", label: "Full report", href: "/console/reports", roles: SALES },
   ] },
   { id: "suppliers", label: "Suppliers", tabs: [
     { id: "directory", label: "Directory", href: "/console/vendors", roles: SALES },

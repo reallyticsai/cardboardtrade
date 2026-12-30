@@ -24,7 +24,7 @@ async function reply(fd: FormData) {
   "use server";
   await requireUser("buyerWork");
   const id = Number(fd.get("id"));
-  db().prepare("UPDATE sendout_messages SET status = 'replied', reply_note = ? WHERE id = ? AND sendout_id = ?").run(String(fd.get("note") ?? "") || "Replied", Number(fd.get("mid")), id);
+  db().prepare("UPDATE sendout_messages SET status = 'replied', reply_note = ? WHERE id = ? AND sendout_id = ? AND status IN ('outbox','sent','replied')").run(String(fd.get("note") ?? "") || "Replied", Number(fd.get("mid")), id);
   revalidatePath(`/console/sendouts/${id}/send`);
 }
 

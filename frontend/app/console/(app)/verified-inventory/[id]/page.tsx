@@ -41,7 +41,7 @@ export default async function VerifiedLot({ params, searchParams }: {
       <Link className="btn btn-line !h-9 !px-3 text-sm text-ink" href={`/console/verification/${id}`}>Open in Verification</Link>
     </PageHead>
     {!d.verified && <Notice tone="warn">This lot is not currently verified inventory. See the checks below for the reason.</Notice>}
-    {query.ok && <Notice tone="good">{cleanMessage(query.ok)}</Notice>}
+    {query.ok && <Notice tone="good">{cleanMessage(query.ok, "Saved.")}</Notice>}
     {query.err && <Notice tone="bad">{cleanMessage(query.err)}</Notice>}
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Section title="Lot details">

@@ -14,6 +14,7 @@ from agents.catalog_metadata import AGENT_METADATA
 from agents.supplier_discovery.api import router as discovery_router
 from core.db import connection, now, database_fingerprint, database_path  # noqa: F401
 from agents.supplier_discovery.storage import migrate  # noqa: F401
+from core.limits import BodyLimit
 from core.migrate import run_migrations
 from core.services import SERVICES, WORKERS, enabled_services, enabled_workers, flag, cors_origins
 from agents.supplier_discovery.workflow import scheduler, scheduler_runtime
@@ -118,7 +119,10 @@ async def lifespan(app):
     await asyncio.gather(*tasks, return_exceptions=True)
 
 
-app = FastAPI(title="Cardboard Package API", version="1.4.0", lifespan=lifespan)
+# The API map (/docs, /redoc, /openapi.json) is off unless a developer turns it on.
+_docs = flag('CARDBOARD_API_DOCS', default=False)
+app = FastAPI(title="Cardboard Package API", version="1.4.0", lifespan=lifespan, docs_url='/docs' if _docs else None,
+              redoc_url='/redoc' if _docs else None, openapi_url='/openapi.json' if _docs else None)
 ROUTERS = {
     'discovery': (discovery_router,),
     'supplier_portal': (supplier_onboarding_router, supplier_portal_router),
@@ -156,6 +160,7 @@ app.add_middleware(
     allow_methods=["GET"],
     allow_headers=["*"],
 )
+app.add_middleware(BodyLimit)  # added last, so it runs first
 
 
 @app.get("/health")

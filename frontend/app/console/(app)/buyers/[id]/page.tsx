@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, json } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
+import { readNotice, sealNotice } from "@/lib/trade/notice";
 import { recordVersion, saveLegacy } from "@/lib/trade/legacy-actions";
 import { LINES } from "@/lib/trade/catalog";
 import { lanes } from "@/lib/trade/pricing";
@@ -24,7 +25,7 @@ async function save(id: number, version: string, fd: FormData) {
     blocked_reason:field("reason"), am_user_id:field("am"), notes:field("notes"),
   });
   revalidatePath(`/console/buyers/${id}`);
-  redirect(`/console/buyers/${id}?${error ? "saveError=" + encodeURIComponent(error) : "saved=1"}`);
+  redirect(`/console/buyers/${id}?${error ? "saveError=" + encodeURIComponent(sealNotice(error)) : "saved=1"}`);
 }
 async function saveContact(buyerId: number, contactId: number | null, version: string | null, fd: FormData) {
   "use server";
@@ -35,7 +36,7 @@ async function saveContact(buyerId: number, contactId: number | null, version: s
     language:field(contactId ? "language" : "lang"), register:field("register"),
   });
   revalidatePath(`/console/buyers/${buyerId}`);
-  redirect(`/console/buyers/${buyerId}?${error ? "saveError=" + encodeURIComponent(error) : "saved=1"}`);
+  redirect(`/console/buyers/${buyerId}?${error ? "saveError=" + encodeURIComponent(sealNotice(error)) : "saved=1"}`);
 }
 async function addEvent(id: number, requestId: string, fd: FormData) {
   "use server";
@@ -44,7 +45,7 @@ async function addEvent(id: number, requestId: string, fd: FormData) {
   const error = await saveLegacy(`buyers/${id}/activity`, {request_id:requestId, kind:field("kind"),
     line:field("line"), qty:field("qty"), at:field("at") || new Date().toISOString().slice(0,10),note:field("note")});
   revalidatePath(`/console/buyers/${id}`);
-  redirect(`/console/buyers/${id}?${error ? "saveError=" + encodeURIComponent(error) : "saved=1"}`);
+  redirect(`/console/buyers/${id}?${error ? "saveError=" + encodeURIComponent(sealNotice(error)) : "saved=1"}`);
 }
 
 type B = { id: number; name: string; country: string; city: string | null; port_code: string | null; industry: string | null; interests: string; choice_pref: string; min_order_pcs: number | null; incoterm: string; status: string; blocked_reason: string | null; am_user_id: number | null; notes: string | null; is_demo: number };
@@ -68,7 +69,7 @@ export default async function Buyer({ params, searchParams }: { params: Promise<
     <>
       <Breadcrumbs items={[{ label: "Buyers", href: "/console/buyers" }, { label: b.name }]} />
       <PageHead title={b.name} sub={[b.industry, [b.city, b.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}>{b.is_demo ? <Pill tone="muted">demo buyer</Pill> : null}<Pill tone={statusTone(b.status)}>{b.status}</Pill></PageHead>
-      {saveError && <Notice tone="bad">{saveError}</Notice>}{saved && <Notice tone="good">Buyer saved.</Notice>}
+      {saveError && <Notice tone="bad">{readNotice(saveError)}</Notice>}{saved && <Notice tone="good">Buyer saved.</Notice>}
       <Panel className={"mb-4 p-4 " + (elig.allowed ? "" : "border-l-4 !border-l-[#b3261e]")}>
         <div className="flex flex-wrap items-center gap-3">
           <Pill tone={elig.allowed ? "good" : elig.kind === "demo" ? "muted" : "bad"}>{elig.label}</Pill>
@@ -93,7 +94,7 @@ export default async function Buyer({ params, searchParams }: { params: Promise<
         </Panel>
         <Panel className="min-w-0 overflow-x-auto">
           <h2 className="border-b border-line px-4 py-3 text-base font-medium">RFQs</h2>
-          <table className="w-full"><tbody>{profile.rfqs.map((r) => <tr key={r.id}><Td><Link href={`/console/admin/agents/buyer-rfq?rfq=${encodeURIComponent(r.id)}`} className="font-mono text-[12px] underline">{r.id}</Link><span className="block text-[12px] text-stone">{r.subject || "No subject"}</span></Td><Td><StatusBadge status={r.state} /></Td><Td>{r.linked ? <Pill tone="good">linked</Pill> : <Pill tone="warn" title="Same contact email, but the RFQ is not linked to this buyer">email match only</Pill>}</Td></tr>)}</tbody></table>
+          <table className="w-full"><tbody>{profile.rfqs.map((r) => <tr key={r.id}><Td>{r.linked || user.role === "admin" ? <Link href={`/console/admin/agents/buyer-rfq?rfq=${encodeURIComponent(r.id)}`} className="font-mono text-[12px] underline">{r.id}</Link> : <span className="font-mono text-[12px]">{r.id}</span>}<span className="block text-[12px] text-stone">{r.subject || "No subject"}</span></Td><Td><StatusBadge status={r.state} /></Td><Td>{r.linked ? <Pill tone="good">linked</Pill> : <Pill tone="warn" title="Same contact email, but the RFQ is not linked to this buyer">email match only</Pill>}</Td></tr>)}</tbody></table>
           {!profile.rfqs.length && <EmptyState title="No RFQs">An RFQ appears here once it is linked to this buyer in RFQ Triage.</EmptyState>}
         </Panel>
         <Panel className="min-w-0 overflow-x-auto">

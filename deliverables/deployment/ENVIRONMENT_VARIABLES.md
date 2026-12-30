@@ -37,6 +37,7 @@ flags. Review the source beside each name for its default and required scope.
 | `CAP_DAYS` | frontend/lib/trade/match.ts |
 | `CARDBOARD_CORS_ORIGINS` | scripts/windows-pilot.ps1 |
 | `CARDBOARD_DISABLE_PROVIDERS` | backend/core/settings.py, deploy/compose.single-host.yml, scripts/windows-pilot.ps1 |
+| `CARDBOARD_API_DOCS` | backend/main.py |
 | `CARDBOARD_PILOT_BASE` | scripts/linux-pilot.sh |
 | `CARDBOARD_PILOT_DATA` | scripts/linux-pilot.sh |
 | `CARDBOARD_PILOT_MINIMUM_MARGIN` | backend/agents/operations/quote_pilot.py, scripts/windows-pilot.ps1 |
@@ -94,4 +95,5 @@ flags. Review the source beside each name for its default and required scope.
 | `TRADE_DATA_DIR` | backend/catalog_qa.py, backend/core/db.py, backend/stock_qa.py |
 | `TRADE_DEPLOYMENT_ID` | backend/core/db.py, deploy/compose.single-host.yml, frontend/lib/trade/backend-proxy.ts |
 | `TRUSTED_PROXY_HOPS` | frontend/lib/trade/client-ip.ts |
+| `UPLOAD_REQUIRE_MALWARE_SCAN` | backend/agents/supplier_stock_monitor/attachments.py, frontend/lib/trade/scan.ts |
 | `UVICORN_ACCESS_LOG` | backend/run.py |

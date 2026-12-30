@@ -5,6 +5,7 @@ import { Breadcrumbs, ErrorState, Notice, SummaryStrip } from "@/components/cons
 import { financeRequest, isQuoteReference, type FinanceLedger } from "@/lib/trade/finance";
 import { formText } from "@/lib/trade/deal-thread";
 import { loadJson, type Loaded } from "@/lib/trade/load";
+import { readNotice, sealNotice } from "@/lib/trade/notice";
 
 export const metadata = { title: "Buyer receivables" };
 
@@ -15,7 +16,7 @@ async function save(reference: string, path: string, body: Record<string, string
   if (!response?.ok) {
     const result = await response?.json().catch(() => null);
     const message = typeof result?.detail === "string" ? result.detail : "Check the form values and try again.";
-    redirect(`${back}?${new URLSearchParams({ error: message.slice(0, 280) })}`);
+    redirect(`${back}?${new URLSearchParams({ error: sealNotice(message) })}`);
   }
   redirect(back);
 }
@@ -56,7 +57,7 @@ export default async function FinanceLedgerPage({ params, searchParams }: {
   return <>
     <Breadcrumbs items={[{ label: "Invoices & payments", href: "/console/finance" }, { label: reference }]} />
     <PageHead title={reference} sub={quote && `${quote.company} · ${quote.product}`} />
-    {typeof query.error === "string" && <Notice tone="bad">{query.error.slice(0, 280)}</Notice>}
+    {typeof query.error === "string" && <Notice tone="bad">{readNotice(query.error)}</Notice>}
     {!result.ok ? <ErrorState what="This quotation" failure={result} /> : quote && <>
       {recorded && <div className="max-w-3xl"><SummaryStrip items={[
         { label: "Invoice total", value: `${recorded.currency} ${recorded.total}` },

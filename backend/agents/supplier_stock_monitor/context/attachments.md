@@ -16,7 +16,7 @@ Suppliers often reply with a CSV, Excel or PDF stock list. This part checks, sto
 ## Malware scan
 - `prepare` looks for `clamscan` on the machine.
 - If found, it scans the saved file. Exit code 1 means a virus: reject. Any other non-zero code or a timeout (20 seconds) means reject. A pass sets `scan_status` to "Clean".
-- If `clamscan` is **not** installed: the file is accepted and `scan_status` is "Unavailable: scanner not installed", **unless** `STOCK_REQUIRE_MALWARE_SCAN` is `true`, in which case it is rejected.
+- If `clamscan` is **not** installed: the file is accepted and `scan_status` is "Unavailable: scanner not installed", **unless** a scan is required (`attachments.scan_required`): `STOCK_REQUIRE_MALWARE_SCAN=true`, `UPLOAD_REQUIRE_MALWARE_SCAN=true` or `STOCK_ENVIRONMENT=production`. Then it is rejected.
 - On rejection, a newly written file is deleted and no attachment row is kept.
 - On this development machine the default is "no scanner, accept". Whether production has a scanner: unclear.
 

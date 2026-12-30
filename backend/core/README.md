@@ -1,6 +1,6 @@
 # core: shared backend helpers
 
-> Last verified against code: 2026-12-23
+> Last verified against code: 2026-12-29
 
 ## What it is
 Small shared pieces that more than one agent needs, so they do not live inside one agent.
@@ -11,6 +11,8 @@ Small shared pieces that more than one agent needs, so they do not live inside o
 | `db.py` | `now`, `database_path`, `database_fingerprint`, `connection` for the one SQLite file. The old import path `agents.supplier_discovery.storage` still re-exports them. |
 | `settings.py` | `secret(name)`: a name present in the process environment wins, even when blank. Otherwise it reads `backend/.env`. `CARDBOARD_DISABLE_PROVIDERS=1` blanks every `*API_KEY*` name. Use it for QA and offline runs (added 2026-12-01 after QA found that blank env vars fell back to the real keys). |
 | `auth.py` | `session_user(conn, cookie, fields)` finds the signed-in console user by comparing sha256(cookie) to `sessions.token`. `client_ip(request)` gives the visitor address for rate limits (uses `x-cardboard-client-ip` only when `CARDBOARD_TRUST_CLIENT_IP_HEADER=1`). Each API keeps its own role rule. |
+| `passwords.py` | Password hashing for staff, supplier and buyer accounts. The website has the same format in `frontend/lib/trade/password.ts`: change both together. |
+| `limits.py` | `BodyLimit`: refuses any request body over 24 MB before it is read. |
 | `services.py` | Reads `CARDBOARD_SERVICES`, `CARDBOARD_WORKERS`, flags and CORS origins. |
 | `profit_policy.py` | Fixed owner pricing policy (D-009, D-041): gross margin, 12-35% for orders costing less than PKR 100,000, 7-12% for larger ones, at least PKR 5,000 profit. `band_for(cost)`, `profit_shortfall(profit)` and `to_pkr()` apply it. `read(conn)` returns it and reports `settings_conflict` if the old `profit_*` rows in `settings` disagree (those rows are ignored). `effective_minimum(x)` lets an Operations minimum raise the floor inside 7-12, and returns a warning if it is outside. Used by export quotes and Operations. |
 | `migrate.py` | `run_migrations()` and the `python -m core.migrate` command. |
@@ -35,9 +37,12 @@ Shared sign-in page selects staff, supplier or buyer account type. The backend s
 
 **Verified:** A disposable browser run with providers disabled exercised supplier onboarding, invitation/login, catalog and stock revisions/review, buyer enquiry and invited login, document approval, tracking, Finance invoice/payment, and denied unauthorized Finance/supplier-cost actions. A focused backend run passed 165 RFQ, buyer portal, deal-thread and quote-export tests.
 
-**Still unverified:** a generated inventory of every FastAPI method and Next server action against an approved permission matrix; denial checks for every role on every sensitive read/write; production Origin/CSRF behavior behind the deployment proxy; and the complete staff-role matrix outside the tested flows. Therefore RBAC is **partly implemented, not fully audited or release-certified**. Finance is an operational ledger, not a complete accounting system.
+**Checked on 2026-12-29:** a test calls every backend route signed out and expects a refusal, except a short public list. All Next pages, actions and API routes were read for a missing guard; none was found.
+
+**Still unverified:** an approved permission matrix; denial checks for every role on every sensitive read/write; production Origin/CSRF behavior behind the deployment proxy; and the complete staff-role matrix outside the tested flows. Therefore RBAC is **partly implemented, not fully audited or release-certified**. Finance is an operational ledger, not a complete accounting system.
 
 ## More
+- [context/access-and-limits.md](context/access-and-limits.md): passwords, request limits, public routes and the test that guards them.
 - [context/service-roles.md](context/service-roles.md): how to split agents across processes.
 
 ## API service selection
@@ -45,4 +50,4 @@ Shared sign-in page selects staff, supplier or buyer account type. The backend s
 The Trade Ops API uses the `supplier_portal` selector for both supplier onboarding and portal routers. It has no corresponding worker. The `discovery` selector serves supplier research routes. For a portal-only API process on the shared host, use `CARDBOARD_SERVICES=supplier_portal` and `CARDBOARD_WORKERS=none`.
 
 ## Tests
-`backend/tests/test_core_services.py`, `backend/tests/test_security_hardening.py`.
+`backend/tests/test_core_services.py`, `backend/tests/test_security_hardening.py`, `backend/tests/test_access_and_limits.py`.

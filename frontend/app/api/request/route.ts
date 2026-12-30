@@ -3,7 +3,8 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { db, FILES_DIR } from "@/lib/trade/db";
-import { enquiryRetryAfter, MAX_ENQUIRY_FILES, MAX_ENQUIRY_FILE_BYTES, readEnquiryForm } from "@/lib/trade/enquiry-request";
+import { enquiryRetryAfter, enquiryVisitor, MAX_ENQUIRY_FILES, MAX_ENQUIRY_FILE_BYTES, readEnquiryForm, reserveAttachmentSpace } from "@/lib/trade/enquiry-request";
+import { scanFile, UnsafeFile } from "@/lib/trade/scan";
 
 export const runtime = "nodejs";
 
@@ -25,7 +26,8 @@ const s = (v: FormDataEntryValue | null, max = 2000) => (typeof v === "string" ?
 
 export async function POST(req: Request) {
   const d = db();
-  const retryAfter = await enquiryRetryAfter(d);
+  const visitor = await enquiryVisitor();
+  const retryAfter = enquiryRetryAfter(d, visitor);
   if (retryAfter !== null) {
     return NextResponse.json({ error: "Too many enquiries. Try again in a few minutes." }, {
       status: 429, headers: { "Retry-After": String(retryAfter), "Cache-Control": "no-store" },
@@ -73,6 +75,10 @@ export async function POST(req: Request) {
     }
     attachments.push({ name: `${randomBytes(4).toString("hex")}-${name}`, bytes });
   }
+  const giveSpaceBack = attachments.length ? reserveAttachmentSpace(d, attachments.reduce((sum, { bytes }) => sum + bytes.length, 0), visitor) : null;
+  if (attachments.length && !giveSpaceBack) {
+    return NextResponse.json({ error: "Attachments are unavailable right now. Send the request without files and we will ask for them." }, { status: 503 });
+  }
 
   const record = {
     id,
@@ -95,6 +101,7 @@ export async function POST(req: Request) {
       directoryCreated = true;
       for (const { name, bytes } of attachments) {
         await writeFile(path.join(directory, name), bytes, { flag: "wx", mode: 0o600 });
+        await scanFile(path.join(directory, name));
       }
     }
     d.transaction(() => {
@@ -106,11 +113,14 @@ export async function POST(req: Request) {
         callback: record.callback ? 1 : 0, attachments: JSON.stringify(record.attachments),
       });
     })();
-  } catch {
-    if (directoryCreated) {
-      await rm(directory, { recursive: true, force: true }).catch(() => {
-        console.error("Could not clean up failed enquiry attachment directory", id);
-      });
+  } catch (error) {
+    const cleaned = !directoryCreated || await rm(directory, { recursive: true, force: true }).then(() => true, () => {
+      console.error("Could not clean up failed enquiry attachment directory", id);
+      return false;
+    });
+    if (cleaned) try { giveSpaceBack?.(); } catch { /* the database may be the reason for the failure; the space frees itself tomorrow */ }
+    if (error instanceof UnsafeFile) {
+      return NextResponse.json({ error: "An attachment did not pass the security check. Send the request without files." }, { status: 400 });
     }
     console.error("Could not save enquiry", id);
     return NextResponse.json({ error: "The enquiry could not be saved. Try again." }, { status: 500 });

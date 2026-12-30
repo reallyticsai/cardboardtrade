@@ -1,7 +1,7 @@
 # Buyer Discovery
 
 > Finds possible new buyers on the public web and puts them in a list for an admin to approve or reject.
-> Last verified against code: 2026-12-09
+> Last verified against code: 2026-12-29
 
 ## What it does
 An admin sets a search scope (country, city, industry, product). The module then searches the web, reads the company pages it is allowed to open, and saves each company it can prove exists as a "lead". Every lead waits in "Pending Review" until a person approves, rejects, or marks it as a duplicate. This module does not email buyers or place orders. Live web use is switched off by default.
@@ -36,7 +36,7 @@ Prefix: `/api/v1/buyer-discovery`. Guard: `admin` (any signed-in user can use GE
 | GET / POST `/settings` | Read or save the research scope |
 | POST `/automation/{action}` | `pause` or `resume` the recurring schedule |
 | GET `/activity` | Last 100 activity rows |
-| GET `/buyers` | Existing buyers (id and name), used for linking |
+| GET `/buyers` | Existing buyers (id and name), used for linking. Sales see only buyers they manage |
 
 ## Background work
 - `scheduler.py:worker` loops every 5 seconds. `backend/main.py` starts it with `register_buyer_scheduler(app)`.

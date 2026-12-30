@@ -5,6 +5,8 @@ import DealConversation from "@/components/DealConversation";
 import BuyerQuoteCard from "@/components/BuyerQuoteCard";
 import { appointmentForm, buyerDeal, type Deal, dealQuotes, formText, saveDeal, shareDocument, validDealId } from "@/lib/trade/deal-thread";
 
+import { readNotice } from "@/lib/trade/notice";
+
 export const metadata = { title: "Your request · Cardboard Package", robots: { index: false, follow: false } };
 
 async function message(id: string, form: FormData) {
@@ -38,7 +40,7 @@ export default async function BuyerRequestPage({ params, searchParams }: { param
   return <main id="main" className="wrap grid gap-4 py-12">
       <Link className="underline" href="/buyer">Back to your requests</Link>
       <h1 className="font-display text-4xl font-semibold">{id}</h1>
-      {query.error && <p role="alert" className="text-red-800">{query.error.slice(0, 280)}</p>}
+      {query.error && <p role="alert" className="text-red-800">{readNotice(query.error)}</p>}
       {deal ? <><p>{deal.state}</p>
         {dealQuotes(deal).map((quote) => <BuyerQuoteCard key={quote.reference} quote={quote} respond={respond.bind(null, id, quote.reference)} />)}
         <CustomerDelivery deal={deal} share={share.bind(null, id)} />

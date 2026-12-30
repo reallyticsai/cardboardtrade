@@ -5,13 +5,14 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { locate } from "@/lib/trade/navigation";
 import type { ConsoleRole } from "@/lib/trade/roles";
+import { showInRow } from "./Tabs";
 
 /** Tabs for the current section. Shown above every page of a section that has more than one tab for this role. */
 export default function SectionNav({ role }: { role: ConsoleRole }) {
   const here = locate(role, usePathname(), useSearchParams());
   const active = useRef<HTMLAnchorElement>(null);
   const tabId = here?.tab.id;
-  useEffect(() => { active.current?.scrollIntoView({ block: "nearest", inline: "center" }); }, [tabId]);
+  useEffect(() => { showInRow(active.current?.closest("ul") ?? null, active.current); }, [tabId]);
   if (!here || here.section.tabs.length < 2) return null;
   return (
     <nav aria-label={`${here.section.label} pages`} data-testid="section-nav" className="mb-6 border-b border-line">

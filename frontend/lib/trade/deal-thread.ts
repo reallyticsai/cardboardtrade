@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { backendBase } from "./backend-proxy";
 import { buyerPortal } from "./buyer-portal";
 import { requireUser } from "./auth";
+import { sealNotice } from "./notice";
 
 export type DealEvent = {
   id: number;
@@ -72,7 +73,7 @@ export async function saveDeal(scope: "buyer" | "staff", id: string, path: strin
   const result = await response?.json().catch(() => null);
   if (!response?.ok) {
     const message = typeof result?.detail === "string" ? result.detail : "Unable to save. Check the information and retry.";
-    redirect(`${back}/${id}?${new URLSearchParams({ error: message.slice(0, 280) })}`);
+    redirect(`${back}/${id}?${new URLSearchParams({ error: sealNotice(message) })}`);
   }
   redirect(`${back}/${id}`);
 }
@@ -85,7 +86,7 @@ export async function shareDocument(scope: "buyer" | "staff", id: string, form: 
   const file = form.get("document");
   if (!(file instanceof File) || !file.size || file.size > 5 * 1024 * 1024) {
     const root = scope === "staff" ? "/console/buyer-conversations" : "/buyer/requests";
-    redirect(`${root}/${id}?error=${encodeURIComponent("Choose a PDF no larger than 5 MB.")}`);
+    redirect(`${root}/${id}?error=${encodeURIComponent(sealNotice("Choose a PDF no larger than 5 MB."))}`);
   }
   await saveDeal(scope, id, "/documents", {
     id: formText(form, "document_id"), name: file.name, content: Buffer.from(await file.arrayBuffer()).toString("base64"),

@@ -1,7 +1,7 @@
 # Console pages and API routes
 
 > Every page under `/console` and every proxy under `/api/console`.
-> Last verified against code: 2026-12-27 (menu and page regrouping, D-042; earlier: console shell, overview, AI Control Center, uploads, users reworked 2026-12-01; buyer market labels, pricing policy view and Retry buttons updated 2026-12-02)
+> Last verified against code: 2026-12-29 (console home and full report, D-044; earlier: menu and page regrouping, D-042; earlier: console shell, overview, AI Control Center, uploads, users reworked 2026-12-01; buyer market labels, pricing policy view and Retry buttons updated 2026-12-02)
 
 ## What it does
 This is the staff console. Staff sign in, manage stock lists, buyers and email sendouts, and open the AI agent dashboards.
@@ -10,7 +10,7 @@ This is the staff console. Staff sign in, manage stock lists, buyers and email s
 `app/console/(app)/layout.tsx` calls `requireUser()` from `lib/trade/auth.ts`. With no valid session it redirects to `/console/login`. Many admin pages call `requireUser("admin")`. A sales user is then sent to `/console?denied=1`. The layout is `force-dynamic`. It also shows a banner when the data folder name starts with `.qa-` (a QA copy of the database). `/console/login` is outside the `(app)` group, so it needs no sign-in.
 
 ## Menu (2026-12-27, D-042)
-The sidebar has Dashboard plus seven sections. Each section shows its pages as tabs at the top. The whole menu is one file, `lib/trade/navigation.ts`, used by `Sidebar.tsx` and `SectionNav.tsx`. To add a page, add it there.
+The sidebar has Dashboard plus seven sections. Each section shows its pages as tabs at the top. The owner prefers this to a menu that opens inside the sidebar (2026-12-29), so keep it. The whole menu is one file, `lib/trade/navigation.ts`, used by `Sidebar.tsx` and `SectionNav.tsx`. To add a page, add it there.
 
 | Section | Tabs |
 |---|---|
@@ -30,7 +30,8 @@ The sidebar has Dashboard plus seven sections. Each section shows its pages as t
 | Route | Purpose | Who |
 |---|---|---|
 | `/console/login` | Sign-in form | anyone |
-| `/console` | Operations workspace: headline numbers, alerts, admin queue, KPI cards, supplier and buyer funnels, verification, inventory, agent runs, activity, provider health. Admin sees everything; sales sees operational counts only | any user |
+| `/console` | Short home page: photo banner with the alert bell, six numbers, then two rows of cards (new leads, waiting for review, buyer leads by country, quotes and payments, latest activity). Sales see their own six numbers, buyer progress and latest activity | any user |
+| `/console/reports` | Full report: everything else, in tabs (Suppliers, Buyers, Stock, Agents, Email, Activity). `?tab=Buyers` opens a tab. Sales have no Agents tab and see only what `loadDashboard("sales")` returns | admin, sales |
 | `/console/inventory` | Stock lots from supplier uploads, plus catalog offers (`CatalogInventory`) | any user |
 | `/console/uploads` | List of vendor stock uploads and their check status | any user |
 | `/console/uploads/new` | Upload a vendor file | any user |
@@ -143,3 +144,11 @@ Outside this folder: `app/api/request/route.ts` takes the public enquiry form.
 | `/console/vendors`, `/[id]` | Supplier directory and profile (sales users see a basic list) |
 
 They use `components/console/supplier-ui.tsx` and `lib/trade/supplier-workspace.ts`. Errors show the real status and reason. See `backend/agents/supplier_discovery/context/supplier-workspaces.md`.
+
+## Changes on 2026-12-29
+- **Invite a buyer** (`/console/buyer-conversations/access`) lists buyers with an account. "Turn off access" signs the buyer out and removes the password. A new invitation turns it on again.
+- Users: new passwords need at least 12 characters.
+- Messages after saving are signed (`lib/trade/notice.ts`). Use `sealNotice` and `readNotice` for text in a link.
+- **Console home** is short now (D-044). The tables, the stage lists and the system details moved to `/console/reports`. Panels that showed the same numbers twice are shown once.
+- The home page has these parts in `components/console/dashboard/`: `Banner`, `AlertBell`, `NumberCards`, `Card`, and the small cards in `Sections.tsx`. `ReportTabs` and `KpiGrid` belong to the report. `LeadsChart` is used by both.
+- A number that could not be read says "Could not be read". An empty chart shows a small box picture. Never swap the two.

@@ -5,6 +5,7 @@ import { Breadcrumbs, ErrorState } from "@/components/console/workspace";
 import { Fact, Flash, Section, fieldClass } from "@/components/console/supplier-ui";
 import { requireUser } from "@/lib/trade/auth";
 import { portal } from "@/lib/trade/supplier-portal";
+import { sealNotice } from "@/lib/trade/notice";
 import { attempt, cleanMessage, portalGet } from "@/lib/trade/supplier-workspace";
 import { loadJson } from "@/lib/trade/load";
 
@@ -22,8 +23,8 @@ async function send(form: FormData) {
   if (/^\d{1,12}$/.test(vendor)) body.vendor_id = Number(vendor);
   const outcome = await attempt(portal("/admin/invitations", body, "admin"));
   const back = `/console/supplier-invitations/new?${new URLSearchParams(application ? { application } : { vendor })}`;
-  if (!outcome.ok) redirect(`${back}&err=${encodeURIComponent(outcome.detail)}`);
-  redirect(`/console/supplier-invitations?ok=${encodeURIComponent("Invitation sent to " + body.email)}`);
+  if (!outcome.ok) redirect(`${back}&err=${encodeURIComponent(sealNotice(outcome.detail))}`);
+  redirect(`/console/supplier-invitations?ok=${encodeURIComponent(sealNotice("Invitation sent to " + body.email))}`);
 }
 
 export default async function NewInvitation({ searchParams }: { searchParams: Promise<{ application?: string; vendor?: string; err?: string }> }) {

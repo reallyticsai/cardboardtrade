@@ -47,3 +47,6 @@ No unit tests found. Playwright scripts such as `regression-browser.mjs` and `at
 
 ## Change notes (2026-12-01)
 - `sendAll` now claims each queued message before delivering: `UPDATE ... SET sent_at=now WHERE id=? AND status='queued' AND (sent_at IS NULL OR older than 10 minutes)`, and only delivers when one row changed. The table only allows the statuses queued/sent/outbox/failed/replied, so no new "sending" status was added (the shared database must not be changed). A failed message clears `sent_at` so it can be retried. Final statuses are unchanged.
+
+## Change notes (2026-12-29)
+- A sendout that has started is history. `generateMessages` does nothing once a message is in the outbox, sent, replied or being sent, and the buyer and message lists can only change while the sendout is a draft. A reply can only be recorded on a message that went out. "Remove" and "Save" on one message do nothing while that message is being sent (`NOT_SENDING` in `sendout.ts`).
