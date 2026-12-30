@@ -27,6 +27,7 @@ You own this codebase. Keep it navigable, tested and documented. Start with [PRO
 | Latest product acceptance and owner decisions | `docs/architecture/ACCEPTANCE_REPORT_2026-12-02.md` (benchmarks: `ACCEPTANCE_REPORT_2026-12-01.md`) | QA runs use `CARDBOARD_DISABLE_PROVIDERS=1` on a DB copy |
 | Security rules (sign-in, limits, headers, public routes) | `backend/core/context/access-and-limits.md`, `frontend/lib/trade/context/web-security.md` | read before adding a route, page or form |
 | Containers and per-role deploy | `deploy/`, `backend/Dockerfile`, `frontend/Dockerfile` | [deploy/README.md](deploy/README.md) |
+| AWS staging and automatic deploy (approved PR merged to `main`) | `deploy/aws/`, `.github/workflows/` | [deploy/aws/README.md](deploy/aws/README.md) |
 | Code graph (graphify) | `graphify-out/GRAPH_REPORT.md` | [docs/architecture/code-graph.md](docs/architecture/code-graph.md) |
 | Backend tests | `backend/tests/` | [backend/tests/README.md](backend/tests/README.md) |
 | Buyer shared layer | `backend/buyer_foundation/` | [README](backend/buyer_foundation/README.md) |

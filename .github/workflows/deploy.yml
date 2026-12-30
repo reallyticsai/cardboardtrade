@@ -1,0 +1,88 @@
+# CD: runs when a pull request is merged into main.
+# It stops unless that pull request was approved and its CI passed, so a direct push to main is never deployed.
+# The server fetches the new version itself (deploy/aws/pull-release.sh). GitHub has no access to the server.
+name: Deploy
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+env:
+  AWS_REGION: ap-southeast-2
+  AWS_ACCOUNT: "552883520430"
+  SITE: https://3-24-63-152.sslip.io
+
+jobs:
+  approved:
+    name: Check approval and CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: read, pull-requests: read, checks: read }
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          stop() { echo "::error::Not deployed: $1"; exit 1; }
+          pr=$(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.merged_at != null and .base.ref == \"main\" and .merge_commit_sha == \"$GITHUB_SHA\")][0].number // empty")
+          [ -n "$pr" ] || stop "this commit was not merged through a pull request."
+          # The latest approve / request-changes decision of each person with access to the repository.
+          states=$(gh api --paginate "repos/$REPO/pulls/$pr/reviews?per_page=100" --jq '.[]' | jq -rs '
+            map(select((.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")) and (.state | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED"))))
+            | group_by(.user.id) | map(max_by(.submitted_at).state) | .[]')
+          grep -qx APPROVED <<< "$states" || stop "pull request #$pr has no approval."
+          ! grep -qx CHANGES_REQUESTED <<< "$states" || stop "a reviewer still asks for changes on pull request #$pr."
+          head=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)
+          ci=$(gh api -X GET "repos/$REPO/commits/$head/check-runs" -f check_name="CI passed" -f filter=latest --jq '[.check_runs[] | select(.app.slug == "github-actions")][0].conclusion // "missing"')
+          [ "$ci" = success ] || stop "CI on pull request #$pr is: $ci."
+          echo "Pull request #$pr is approved and CI passed."
+
+  deploy:
+    name: Deploy to AWS
+    needs: approved
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT }}:role/cardboard-github-deploy
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build backend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          push: true
+          provenance: false
+          tags: ${{ env.AWS_ACCOUNT }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/cardboard-backend:${{ github.sha }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+      - name: Build frontend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: true
+          provenance: false
+          tags: ${{ env.AWS_ACCOUNT }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/cardboard-frontend:${{ github.sha }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
+      - name: Tell the server which version to run
+        run: printf '%s\n' "$GITHUB_SHA" | aws s3 cp - "s3://cardboard-staging-releases-$AWS_ACCOUNT/deploy/current"
+      - name: Wait for the server to report success
+        run: |
+          for i in $(seq 1 60); do
+            s=$(curl -fsS -m 10 "$SITE/__release" || true)
+            case "$s" in
+              "$GITHUB_SHA ok"*) echo "Live: $s"; exit 0 ;;
+              "$GITHUB_SHA failed"*) echo "::error::The server went back to the previous version. See /opt/cardboard/deploy.log on the server."; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::No answer from the server after 10 minutes. Last status: $s"; exit 1

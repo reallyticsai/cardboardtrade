@@ -1,0 +1,7 @@
+# Runs images built by GitHub Actions instead of building on the server.
+services:
+  migrate: { image: "${BACKEND_IMAGE:?}", build: !reset null }
+  api: { image: "${BACKEND_IMAGE:?}", build: !reset null }
+  trade-worker: { image: "${BACKEND_IMAGE:?}", build: !reset null }
+  research-worker: { image: "${BACKEND_IMAGE:?}", build: !reset null }
+  frontend: { image: "${FRONTEND_IMAGE:?}", build: !reset null }

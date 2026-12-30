@@ -1,0 +1,21 @@
+# Adds the HTTPS front door. Use together with ../compose.single-host.yml.
+services:
+  frontend:
+    environment:
+      TRUSTED_PROXY_HOPS: "1"
+  https:
+    image: caddy:2
+    env_file: /opt/cardboard/config/site.env
+    # Long-distance links: BBR copes with packet loss, and the low unsent limit stops the hero video from blocking scripts.
+    sysctls:
+      net.ipv4.tcp_congestion_control: bbr
+      net.ipv4.tcp_notsent_lowat: "131072"
+    ports: ["80:80", "443:443"]
+    volumes:
+      - /opt/cardboard/config/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/cardboard/config/gate:/srv/gate:ro
+      - caddy-data:/data
+    depends_on: [frontend]
+    restart: unless-stopped
+volumes:
+  caddy-data:
