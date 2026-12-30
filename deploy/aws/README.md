@@ -62,19 +62,21 @@ come back. The database is not rolled back. Result: `/__release` on the site, de
 - `/opt/cardboard/current` points to the live release. Settings and the admin password are in `/opt/cardboard/config` (root only).
 - `user-data.sh` ran at first boot. `install-release.sh` unpacks and builds a release but does not start it.
 - Build on `m7i-flex.large` (8 GB). The website build was not tried on 2 GB. The running server uses about 0.9 GB.
-- Providers are off, email is mock, and there are no provider keys. The database started empty.
+- Stock email is mock. AI, search and invitation emails are described below. The database started empty.
 - Data is in the Docker volume `deploy_trade-data`. Never run `docker compose down -v`.
 
-## AI on the server (off)
+## AI and search on the server
 
-The site runs with `CARDBOARD_DISABLE_PROVIDERS=1`, so no AI is used. To turn on Amazon Bedrock, the owner must approve the cost first. Then:
+**AI is on since 2026-12-31**, with Amazon Nova 2 Lite on Bedrock. Catalog intake AI is off, because Nova sometimes fails on long messy text. How it was set up:
 
-1. Allow the role `cardboard-staging-ec2` to call `bedrock:InvokeModel` on the chosen model and its inference profile only.
-2. Set the instance metadata hop limit to 2 (it is 1). Containers cannot use the server's AWS role with 1.
-3. In `/opt/cardboard/config/backend.env` set `AI_PROVIDER=bedrock` and `BEDROCK_PAID_USE_CONFIRMED=true`, plus the switch of each agent that should use it.
-4. Turn off `CARDBOARD_DISABLE_PROVIDERS`. This also turns on every other provider that has a key, so check `backend.env` first.
+1. The role `cardboard-staging-ec2` may call `bedrock:InvokeModel` on Nova 2 Lite only (inline policy `bedrock-nova-lite`).
+2. The instance metadata hop limit is 2, so containers can use that role. Keep the role small.
+3. `backend.env`: `AI_PROVIDER=bedrock`, `BEDROCK_PAID_USE_CONFIRMED=true`, and the `BUYER_*_AI_AUTHORIZED=1` switches. Stock AI also needs its switch in the console.
+4. `deploy.env`: `CARDBOARD_DISABLE_PROVIDERS=0`. Set it to 1 and recreate `api` and `trade-worker` to turn off AI and search.
 
-Step 2 lets every container on the server use its AWS role, so keep that role small. Settings: [bedrock.md](../../backend/agents/supplier_qualification/context/bedrock.md).
+**Supplier search** needs `SERPAPI_API_KEY` in `backend.env` (`sudo /opt/cardboard/aws/set-serpapi-key.sh` asks for it without showing it) and `DISCOVERY_SOURCE_POLICY=public`. The `api` container runs the discovery scheduler. It searches only after an admin turns the schedule on. The app stops at 20 searches a month and when 50 or fewer are left in the SerpApi account.
+
+Settings: [bedrock.md](../../backend/agents/supplier_qualification/context/bedrock.md).
 
 ## Supplier invitation emails (on since 2026-12-30)
 

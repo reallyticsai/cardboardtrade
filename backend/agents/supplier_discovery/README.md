@@ -40,6 +40,7 @@ Prefix: `/api/v1/discovery`. Guard: `admin` on every route (the whole router is 
 | POST `/provider/check` | Check the SerpApi account (free call) |
 | POST `/schedule` | Save the repeating schedule |
 | POST `/schedule/pause`, `/schedule/resume` | Turn the schedule off or on |
+| POST `/schedule/run-now` | Start the next automatic run now. The next one is a full interval later |
 
 ## Supplier portal ownership
 

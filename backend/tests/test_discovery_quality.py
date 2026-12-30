@@ -237,12 +237,24 @@ def test_buyer_international_extraction_preserves_structured_country():
 
 
 # ---- 4. Search locale ----
-@pytest.mark.parametrize(('country', 'locale'), [('UAE', 'ae-en'), ('Saudi Arabia', 'sa-en'), ('Qatar', 'qa-en'), ('Kuwait', 'kw-en'),
-                                                 ('Bahrain', 'bh-en'), ('Oman', 'om-en'), ('USA', 'us-en'), ('Germany', 'de-de'),
+@pytest.mark.parametrize(('country', 'locale'), [('UAE', 'wt-wt'), ('Saudi Arabia', 'wt-wt'), ('Qatar', 'wt-wt'), ('Kuwait', 'wt-wt'),
+                                                 ('Bahrain', 'wt-wt'), ('Oman', 'wt-wt'), ('USA', 'us-en'), ('Germany', 'de-de'),
                                                  ('Netherlands', 'nl-nl'), ('France', 'fr-fr'), ('Italy', 'it-it'), ('Spain', 'es-es'),
                                                  ('Poland', 'pl-pl'), ('Malta', 'wt-wt'), ('Pakistan', 'wt-wt')])
 def test_buyer_locale_per_country(country, locale):
     assert buyer_providers.locale_for(country) == locale
+
+
+# From https://serpapi.com/duckduckgo-regions.json, 2026-12-31. Any other value is refused with HTTP 400.
+SERPAPI_LOCALES = set("""ar-es at-de au-en be-fr be-nl bg-bg br-pt ca-en ca-fr ch-de ch-fr cl-es cn-zh co-es ct-ca cz-cs de-de
+  dk-da ee-et es-ca es-es fi-fi fr-fr gr-el hk-tzh hr-hr hu-hu id-en ie-en il-en in-en is-is it-it jp-jp kr-kr lt-lt lv-lv
+  mx-es my-en nl-nl no-no nz-en pe-es ph-en pk-en pl-pl pt-pt ro-ro ru-ru se-sv sg-en sk-sk sl-sl th-en tr-tr tw-tzh ua-uk
+  uk-en us-en us-es vn-en wt-wt xa-ar za-en""".split())
+
+
+def test_every_search_locale_is_supported_by_serpapi():
+    used = {*buyer_providers.LOCALES.values(), buyer_providers.WORLDWIDE_LOCALE, supplier_providers.DEFAULT_REGION}
+    assert used <= SERPAPI_LOCALES
 
 
 def kl_values(requests):
@@ -268,7 +280,7 @@ def test_buyer_research_asks_search_for_the_target_country_locale(monkeypatch, t
     monkeypatch.setattr(buyer_providers, 'duckduckgo_search', search)
     monkeypatch.setattr(buyer_providers, 'usage_status', lambda: {'used': 0, 'limit': 20})
     asyncio.run(buyer_providers.research_buyer({'country': 'UAE', 'max_queries': 1, 'source_policy': 'public'}, search_enabled=True))
-    assert seen == ['ae-en']
+    assert seen == ['wt-wt']
 
 
 # ---- 5. Buyer queries ----

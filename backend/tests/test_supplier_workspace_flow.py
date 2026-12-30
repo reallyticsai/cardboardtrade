@@ -205,6 +205,29 @@ def test_refused_by_resend_is_shown_as_failed(tmp_path, monkeypatch):
     assert sorted(states().values()) == ['failed', 'revoked']
 
 
+def test_creating_a_supplier_then_emailing_works_and_a_link_can_replace_a_failed_email(tmp_path, monkeypatch):
+    """The steps of the "Create supplier and send invitation" button on the Supplier access page."""
+    app, _ = build(tmp_path, monkeypatch)
+    for name, value in LIVE.items():
+        monkeypatch.setenv(name, value)
+    status, original = [200], httpx.Client
+    monkeypatch.setattr(httpx, 'Client', lambda **kwargs: original(transport=httpx.MockTransport(
+        lambda request: httpx.Response(status[0], json={'id': 'fixture-id'})), **kwargs))
+    admin = TestClient(app, cookies={'cp_session': 'admin'})
+    for index, expected in enumerate(('Sent', 'Failed')):
+        status[0] = 200 if expected == 'Sent' else 403
+        vendor = admin.post(f'{BASE}/admin/managed-suppliers', json={
+            'company': f'Button Supplier {index}', 'email': f'button{index}@example.test', 'city': 'Lahore',
+            'address': 'Industrial Estate', 'evidence': 'Visited the facility'}).json()['vendor_id']
+        invite = f'{BASE}/admin/vendors/{vendor}/invite'
+        sent = admin.post(invite, json={'resend': True, 'authorization': 'SEND LIVE'})
+        assert sent.status_code == (200 if expected == 'Sent' else 503)
+        row = next(item for item in admin.get(f'{BASE}/admin/managed-suppliers').json()['items'] if item['id'] == vendor)
+        assert row['invitation_status'] == expected and row['invitation_active']
+    link = admin.post(invite, json={'delivery': 'manual', 'resend': True})
+    assert link.status_code == 200 and '/supplier/register?token=' in link.json()['invitation_url']
+
+
 def test_manager_creates_single_use_manual_invitation(tmp_path, monkeypatch):
     app, path = build(tmp_path, monkeypatch)
     with closing(sqlite3.connect(path)) as conn, conn:

@@ -310,6 +310,23 @@ async def resume_schedule(request: Request, user=Depends(admin)):
     }, user['email']))
 
 
+@router.post('/schedule/run-now')
+def run_schedule_now(request: Request, user=Depends(admin)):
+    """Make the next automatic run due now. The scheduler starts it within seconds, with its usual limits and rotation."""
+    schedule = effective_schedule(request, schedule_status())
+    if not schedule['can_execute']:
+        raise HTTPException(409, schedule['blocked_reason'] or 'Automation cannot run right now.')
+    with connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if conn.execute("SELECT 1 FROM discovery_jobs WHERE status IN ('Queued','Running')").fetchone():
+            raise HTTPException(409, 'A discovery job is already active')
+        if not conn.execute('UPDATE discovery_schedule SET next_run_at=? WHERE id=1 AND enabled=1', (now(),)).rowcount:
+            raise HTTPException(409, 'Automation was turned off. Resume it first.')
+        conn.execute('INSERT INTO discovery_activity(actor,action,detail,at) VALUES(?,?,?,?)',
+                     (user['email'], 'Automation started by admin', '', now()))
+    return effective_schedule(request, schedule_status())
+
+
 class Review(BaseModel):
     action: str = Field(pattern='^(review|dismiss|duplicate|reopen)$')
     linked_lead_id: Optional[int] = Field(default=None, ge=1)

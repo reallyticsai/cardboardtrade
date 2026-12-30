@@ -1,6 +1,7 @@
 import asyncio
 import datetime as dt
 import json
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -166,6 +167,34 @@ def test_pause_resume_conflict_and_restart_recovery(database, monkeypatch):
         assert restarted.get('/api/v1/discovery/jobs/' + str(queued)).json()['stage'] == 'Interrupted'
     assert not [r for r in requests if r.url.path == '/search.json']
     assert first['interval_seconds'] == resumed['interval_seconds'] == 172800
+
+
+def test_run_now_starts_the_automation_without_waiting(database, monkeypatch):
+    requests = mock_duckduckgo(monkeypatch)
+    searches = lambda: len([r for r in requests if r.url.path == '/search.json'])
+    monkeypatch.setitem(workflow.scheduler_runtime, 'last_error', None)
+    monkeypatch.setattr(app.state, 'discovery_scheduler_task', None, raising=False)
+    client, url = admin(), '/api/v1/discovery/schedule/run-now'
+    due = client.post('/api/v1/discovery/schedule/resume').json()['next_run_at']
+    assert client.post(url).status_code == 409  # the scheduler is not running
+    app.state.discovery_scheduler_task = SimpleNamespace(done=lambda: False)
+    started = client.post(url)
+    assert started.status_code == 200 and started.json()['next_run_at'] < due and searches() == 0
+    with patch.object(workflow, 'permitted_page', return_value=(HTML, 'https://fixture.invalid/')):
+        job = asyncio.run(workflow.scheduler_tick())
+        assert job and asyncio.run(workflow.scheduler_tick()) is None  # one click is one run
+    after = scheduling.schedule_status()
+    assert searches() == 1 and after['next_run_at'] >= due and after['next_criteria']['rotation_index'] == 1
+    with storage.connection() as conn:
+        assert conn.execute("SELECT actor FROM discovery_activity WHERE action='Automation started by admin'").fetchone()
+        conn.execute("UPDATE discovery_jobs SET status='Running' WHERE id=?", (job,))
+    assert client.post(url).status_code == 409  # a job is active
+    with storage.connection() as conn:
+        conn.execute("UPDATE discovery_jobs SET status='Completed' WHERE id=?", (job,))
+    client.post('/api/v1/discovery/schedule/pause')
+    paused = client.post(url)
+    assert paused.status_code == 409 and 'disabled' in paused.json()['detail']
+    assert TestClient(app).post(url).status_code == 401
 
 
 def test_one_search_can_supply_eleven_organic_manufacturers(database, monkeypatch):

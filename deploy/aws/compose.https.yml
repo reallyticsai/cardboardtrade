@@ -1,5 +1,9 @@
 # Adds the HTTPS front door. Use together with ../compose.single-host.yml.
 services:
+  api:
+    environment:
+      # Runs inside the api, so the console can show its status. It only searches after an admin turns the schedule on.
+      CARDBOARD_WORKERS: discovery
   frontend:
     environment:
       TRUSTED_PROXY_HOPS: "1"

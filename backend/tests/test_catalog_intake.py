@@ -1,8 +1,10 @@
 import asyncio
 import io
 import json
+import re
 import zipfile
 import sqlite3
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 import pytest
@@ -11,7 +13,7 @@ from openpyxl import Workbook
 from test_discovery import database
 from agents.supplier_qualification.storage import migrate as qualification_migrate
 from agents.supplier_catalog_intake import api, storage, workflow, parsers, ai
-from agents.supplier_catalog_intake.normalization import normalize, header_mapping, identity
+from agents.supplier_catalog_intake.normalization import normalize, header_mapping, identity, taxonomy
 from main import app
 
 
@@ -354,3 +356,16 @@ def test_explicit_website_reobservation(catalog):
     repeat=api.create(1,'Catalog','url',None,'https://supplier.invalid/catalog',{'id':1})
     fresh=api.create(1,'Catalog','url',None,'https://supplier.invalid/catalog',{'id':1},refresh=True)
     assert first['id']==repeat['id'] and fresh['id']!=first['id']
+
+
+def test_product_lines_match_the_website():
+    website = (Path(__file__).resolve().parents[2] / 'frontend/lib/trade/catalog.ts').read_text(encoding='utf-8')
+    assert taxonomy() == re.findall(r'\{ line: "([^"]+)", family: "([^"]+)"', website)
+
+
+def test_backend_code_never_reads_the_website_folder():
+    """The backend image does not contain frontend/. Only core/db.py may name it, as the default data folder on a laptop."""
+    backend = Path(__file__).resolve().parents[1]
+    files = [f for part in ('agents', 'core', 'buyer_foundation') for f in (backend / part).rglob('*.py')]
+    readers = [f.relative_to(backend).as_posix() for f in files if re.search(r"""/ ['"](\.\./)*frontend""", f.read_text(encoding='utf-8'))]
+    assert readers == ['core/db.py']
