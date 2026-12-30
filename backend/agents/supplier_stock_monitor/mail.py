@@ -32,6 +32,18 @@ def config():
             'inbound_enabled':os.getenv('STOCK_INBOUND_AUTHORIZED')=='true' and bool(os.getenv('STOCK_WEBHOOK_SECRET'))}
 
 
+def supplier_access_blockers():
+    """What still stops real supplier invitation emails. They have their own switch, so stock emails can stay in mock mode.
+
+    SUPPLIER_LIVE_SEND_AUTHORIZATION=authorized also allows this one email type while CARDBOARD_DISABLE_PROVIDERS=1
+    keeps every other provider off.
+    """
+    checks = [(os.getenv('SUPPLIER_LIVE_SEND_AUTHORIZATION') == 'authorized', 'SUPPLIER_LIVE_SEND_AUTHORIZATION is not set to authorized'),
+              (os.getenv('STOCK_RESEND_DOMAIN_VERIFIED') == 'true', 'STOCK_RESEND_DOMAIN_VERIFIED is not true'),
+              (bool(os.environ.get('RESEND_API_KEY', '').strip()), 'RESEND_API_KEY is missing')]
+    return [reason for ok, reason in checks if not ok]
+
+
 class ProviderError(ValueError):
     """Only locally constructed, credential-free provider diagnostics."""
 
@@ -91,11 +103,19 @@ class ResendOutbound:
     def submit(self,payload,idempotency_key,live_authorization):
         if not config()['live_ready'] or live_authorization!='SEND LIVE':
             raise ValueError('Live delivery is disabled')
+        return self.post(payload,idempotency_key,resend_key())
+
+    def submit_supplier_access(self,payload,idempotency_key,live_authorization):
+        if supplier_access_blockers() or live_authorization!='SEND LIVE':
+            raise ValueError('Live supplier email is disabled')
+        return self.post(payload,idempotency_key,os.environ['RESEND_API_KEY'].strip())
+
+    def post(self,payload,idempotency_key,key):
         import httpx
         # Fixed endpoint, zero retries; durable DB reservation precedes this call.
         try:
             with httpx.Client(timeout=20) as api:
-                response=api.post('https://api.resend.com/emails',headers={'Authorization':'Bearer '+resend_key(),
+                response=api.post('https://api.resend.com/emails',headers={'Authorization':'Bearer '+key,
                   'Idempotency-Key':idempotency_key},json=payload)
         except httpx.RequestError as exc:
             raise ProviderError('Resend network failure ('+type(exc).__name__+'); acceptance uncertain, reconcile before retry') from None

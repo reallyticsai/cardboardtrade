@@ -6,7 +6,7 @@ import { Fact, Flash, Section, fieldClass } from "@/components/console/supplier-
 import { requireUser } from "@/lib/trade/auth";
 import { portal } from "@/lib/trade/supplier-portal";
 import { sealNotice } from "@/lib/trade/notice";
-import { attempt, cleanMessage, portalGet } from "@/lib/trade/supplier-workspace";
+import { attempt, cleanMessage, inviteMessage, portalGet } from "@/lib/trade/supplier-workspace";
 import { loadJson } from "@/lib/trade/load";
 
 export const metadata = { title: "Send invitation" };
@@ -24,7 +24,7 @@ async function send(form: FormData) {
   const outcome = await attempt(portal("/admin/invitations", body, "admin"));
   const back = `/console/supplier-invitations/new?${new URLSearchParams(application ? { application } : { vendor })}`;
   if (!outcome.ok) redirect(`${back}&err=${encodeURIComponent(sealNotice(outcome.detail))}`);
-  redirect(`/console/supplier-invitations?ok=${encodeURIComponent(sealNotice("Invitation sent to " + body.email))}`);
+  redirect(`/console/supplier-invitations?ok=${encodeURIComponent(sealNotice(inviteMessage(outcome, "Invitation sent to " + body.email)))}`);
 }
 
 export default async function NewInvitation({ searchParams }: { searchParams: Promise<{ application?: string; vendor?: string; err?: string }> }) {
@@ -51,7 +51,7 @@ export default async function NewInvitation({ searchParams }: { searchParams: Pr
           <Fact label="Message"><pre className="whitespace-pre-wrap font-sans">{p.body}</pre></Fact>
           <Fact label="Link expires">{p.expires_days} days after sending</Fact>
           <Fact label="Account">{p.will_open_account ? "A supplier portal account is opened when you send." : "The supplier already has an account waiting for activation."}</Fact>
-          <Fact label="Delivery">{p.mode === "resend" ? "Live provider" : p.mode === "disabled" ? "Disabled" : "Mock outbox (no real email is sent)"}</Fact>
+          <Fact label="Delivery">{p.mode === "resend" ? "Live provider" : p.mode === "disabled" ? "Disabled" : "Test mode (no real email is sent)"}</Fact>
         </dl>
         {p.active_invitation && <p className="mt-3 text-sm text-[#9a4a12]">An invitation is already active (expires {p.active_invitation.expires_at.slice(0, 10)}). Sending replaces it and the old link stops working.</p>}
       </Section>
@@ -60,7 +60,7 @@ export default async function NewInvitation({ searchParams }: { searchParams: Pr
           <input type="hidden" name="application" value={application} /><input type="hidden" name="vendor" value={vendor} />
           <label className="grid gap-1 text-[12px] text-stone">Recipient email<input name="email" type="email" defaultValue={p.recipient} className={fieldClass} required /></label>
           {p.mode === "resend" && <label className="grid gap-1 text-[12px] text-stone">Type SEND LIVE to confirm a real email<input name="authorization" maxLength={20} className={fieldClass} /></label>}
-          <div className="flex gap-2"><button className="btn btn-ink !h-9 !px-3 text-sm" disabled={p.mode === "disabled"}>Send invitation</button><Link href="/console/supplier-invitations" className="btn !h-9 !px-3 text-sm">Cancel</Link></div>
+          <div className="flex gap-2"><button className="btn btn-ink !h-9 !px-3 text-sm" disabled={p.mode === "disabled"}>{p.mode === "resend" ? "Send invitation" : "Save test invitation"}</button><Link href="/console/supplier-invitations" className="btn !h-9 !px-3 text-sm">Cancel</Link></div>
         </form>
       )}
     </div>

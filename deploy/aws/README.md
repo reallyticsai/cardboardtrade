@@ -75,3 +75,13 @@ The site runs with `CARDBOARD_DISABLE_PROVIDERS=1`, so no AI is used. To turn on
 4. Turn off `CARDBOARD_DISABLE_PROVIDERS`. This also turns on every other provider that has a key, so check `backend.env` first.
 
 Step 2 lets every container on the server use its AWS role, so keep that role small. Settings: [bedrock.md](../../backend/agents/supplier_qualification/context/bedrock.md).
+
+## Supplier invitation emails (off)
+
+The site saves invitation emails instead of sending them. An invitation link that the admin shares by hand always works. To send real invitation emails, only after the owner says so:
+
+1. Check in Resend that `cardboardpackage.com` is verified.
+2. Put these in `/opt/cardboard/config/backend.env`: `SUPPLIER_EMAIL_MODE=resend`, `SUPPLIER_LIVE_SEND_AUTHORIZATION=authorized`, `STOCK_RESEND_DOMAIN_VERIFIED=true`, `RESEND_API_KEY`.
+3. Recreate the `api` container.
+
+Leave `STOCK_EMAIL_MODE=mock` and `CARDBOARD_DISABLE_PROVIDERS=1`. Stock emails, drafts and AI then stay off. Do not set `STOCK_ENVIRONMENT=production` for this: it makes uploads need a virus scanner, which is not installed.
