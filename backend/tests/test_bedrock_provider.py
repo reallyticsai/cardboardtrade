@@ -1,4 +1,5 @@
 """Amazon Bedrock as the AI provider. Offline: the AWS client is replaced or stubbed."""
+import datetime as dt
 import json
 from types import SimpleNamespace
 
@@ -125,6 +126,11 @@ def test_settings_work_without_an_env_file(monkeypatch, tmp_path):
     monkeypatch.setattr(gemini, 'ENV_PATH', tmp_path / 'missing.env')
     monkeypatch.setenv('AI_PROVIDER', 'bedrock')
     assert gemini.settings()['AI_PROVIDER'] == 'bedrock'
+    # Without these, a server could neither turn on the extra check nor end a quota pause.
+    monkeypatch.setenv('QUALIFICATION_ADDITIONAL_AI_ENABLED', 'true')
+    monkeypatch.setenv('GEMINI_QUOTA_REVIEWED_AT', '2026-12-31T10:00:00Z')
+    assert gemini.additional_enabled()
+    assert gemini.reviewed_after('2026-12-31T09:00:00Z') == (dt.datetime.now(dt.timezone.utc) >= dt.datetime(2026, 12, 31, 10, tzinfo=dt.timezone.utc))
 
 
 def test_qualification_validates_records_cost_and_caches(qualification, config, monkeypatch):
