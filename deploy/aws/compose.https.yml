@@ -2,8 +2,14 @@
 services:
   api:
     environment:
-      # Runs inside the api, so the console can show its status. It only searches after an admin turns the schedule on.
-      CARDBOARD_WORKERS: discovery
+      # All background workers run inside the api, because the console reads their status from it.
+      CARDBOARD_WORKERS: all
+      CARDBOARD_RUN_RECOVERY: "1"
+  trade-worker:
+    environment:
+      # Its workers moved to the api. Running them twice could process one job twice. pull-release.sh still expects it to run.
+      CARDBOARD_WORKERS: none
+      CARDBOARD_RUN_RECOVERY: "0"
   frontend:
     environment:
       TRUSTED_PROXY_HOPS: "1"

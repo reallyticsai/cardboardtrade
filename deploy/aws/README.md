@@ -67,14 +67,18 @@ come back. The database is not rolled back. Result: `/__release` on the site, de
 
 ## AI and search on the server
 
-**AI is on since 2026-12-31**, with Amazon Nova 2 Lite on Bedrock. Catalog intake AI is off, because Nova sometimes fails on long messy text. How it was set up:
+**AI is on since 2026-12-31**, with Amazon Nova 2 Lite on Bedrock. Catalog intake AI is on since 2026-12-31, at the owner's request. Nova sometimes fails on long messy text; the answer is then refused and nothing is saved. How it was set up:
 
 1. The role `cardboard-staging-ec2` may call `bedrock:InvokeModel` on Nova 2 Lite only (inline policy `bedrock-nova-lite`).
 2. The instance metadata hop limit is 2, so containers can use that role. Keep the role small.
 3. `backend.env`: `AI_PROVIDER=bedrock`, `BEDROCK_PAID_USE_CONFIRMED=true`, and the `BUYER_*_AI_AUTHORIZED=1` switches. Stock AI also needs its switch in the console.
 4. `deploy.env`: `CARDBOARD_DISABLE_PROVIDERS=0`. Set it to 1 and recreate `api` and `trade-worker` to turn off AI and search.
 
-**Supplier search** needs `SERPAPI_API_KEY` in `backend.env` (`sudo /opt/cardboard/aws/set-serpapi-key.sh` asks for it without showing it) and `DISCOVERY_SOURCE_POLICY=public`. The `api` container runs the discovery scheduler. It searches only after an admin turns the schedule on. The app stops at 20 searches a month and when 50 or fewer are left in the SerpApi account.
+**Supplier search** needs `SERPAPI_API_KEY` in `backend.env` (`sudo /opt/cardboard/aws/set-serpapi-key.sh` asks for it without showing it) and `DISCOVERY_SOURCE_POLICY=public`. The app stops at 40 searches a month (`DISCOVERY_MONTHLY_SEARCH_LIMIT`), shared by supplier and buyer search, and when 50 or fewer are left in the SerpApi account.
+
+**Buyer search** is allowed with `BUYER_DISCOVERY_LIVE_ENABLED=1`, and repeating it with `BUYER_DISCOVERY_SCHEDULE_AUTHORIZED=1`. An admin sets the country and turns the schedule on in the console.
+
+**Workers:** all seven run in the `api` container, because the console reads their status there. `trade-worker` runs with no workers, because `pull-release.sh` expects it.
 
 Settings: [bedrock.md](../../backend/agents/supplier_qualification/context/bedrock.md).
 

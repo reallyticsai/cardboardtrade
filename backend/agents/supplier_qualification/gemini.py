@@ -25,6 +25,8 @@ MAX_JOB_INPUT_BYTES = 50000
 PROBE_CAMPAIGN = 'three-workloads-v2'
 WIRE_SCHEMA_REVISION = 'flat-workload-extraction-v5-categories'
 PROVIDER_LOCK = threading.RLock()
+# Not keys. Used with every provider.
+CONTROL_NAMES = ('QUALIFICATION_ADDITIONAL_AI_ENABLED', 'QUALIFICATION_MAX_JOB_USD', 'GEMINI_QUOTA_REVIEWED_AT')
 WORKLOADS = {
     'supplier': ('GEMINI_API_KEY_1', 'Extract company details, registration and identity evidence, contradictions and credibility findings.'),
     'market': ('GEMINI_API_KEY_2', 'Extract packaging specifications, potential product matches, marketplace price evidence and price comparison summaries.'),
@@ -47,7 +49,7 @@ def settings():
     # .env values, with any real environment value for the same name taking priority.
     values = merged_values(dotenv_values(ENV_PATH))
     # Containers have no .env file, so these also work as plain environment variables.
-    values.update({name: os.environ[name] for name in bedrock.SETTING_NAMES if name in os.environ})
+    values.update({name: os.environ[name] for name in bedrock.SETTING_NAMES + CONTROL_NAMES if name in os.environ})
     return values
 
 
