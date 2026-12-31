@@ -20,7 +20,7 @@ await page.getByLabel('Email').fill('admin@qa.invalid'); await page.getByLabel('
 await page.getByRole('button', { name: 'Sign in' }).click(); await page.waitForURL(/\/console$/);
 await page.goto(`${base}/console/admin/agents/supplier-discovery`);
 await agent.getByText('Paused', { exact: true }).waitFor();
-await page.getByRole('button', { name: 'Settings', exact: true }).click();
+await page.getByRole('button', { name: 'More', exact: true }).first().click(); await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
 await page.getByLabel('Research product', { exact: true }).fill('corrugated');
 await page.getByLabel('Research city', { exact: true }).fill('Lahore');
 await page.getByLabel('Research keywords', { exact: true }).fill('manufacturer');
@@ -37,14 +37,14 @@ assert.equal(job.status, 'Completed', JSON.stringify(job));
 assert.equal(job.search_results.length, 2); assert.equal(job.found + job.duplicates, 1);
 assert.ok(job.attempts.some((a) => a.url.includes('127.0.0.1') && a.status === 'Skipped' && /Private/.test(a.detail)));
 await page.reload(); await agent.getByRole('button', { name: 'Corruboard Industries', exact: true }).click();
-const detail = page.getByRole('dialog', { name: 'Supplier details' });
-await detail.getByRole('heading', { name: 'Sources and evidence' }).waitFor();
+const detail = page.getByRole('dialog', { name: 'Corruboard Industries' });
+await detail.getByRole('tab', { name: 'Evidence' }).click();
 assert.ok(await detail.locator('a[href="https://www.cbi.com.pk/"]').count() > 0);
 report.checks.push({ name: 'Automatic criteria-only discovery, guarded live website extraction and reload persistence', status: 'PASS' });
 console.log('PASS automatic search workflow with mocked DuckDuckGo response and real permitted website crawling');
 
-await page.getByRole('button', { name: 'Close details' }).click();
-await page.getByRole('button', { name: 'Settings', exact: true }).click();
+await detail.getByRole('button', { name: 'Close', exact: true }).click();
+await page.getByRole('button', { name: 'More', exact: true }).first().click(); await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
 // Exercise actual elapsed-time scheduling twice. No clock patch or manual job trigger.
 await page.getByLabel('Scheduled product', { exact: true }).fill('corrugated');
 await page.getByLabel('Scheduled city', { exact: true }).fill('Lahore');
@@ -80,7 +80,7 @@ for (const jobId of scheduledIds) {
 assert.equal((await api('leads?q=Corruboard')).total, 1);
 await agent.getByRole('button', { name: 'Pause Automation', exact: true }).click();
 await agent.getByRole('status').filter({ hasText: 'Schedule paused' }).waitFor();
-await page.reload(); await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('region', { name: 'Recurring discovery' }).getByText(/Status: Disabled/).waitFor();
+await page.reload(); await page.getByRole('button', { name: 'More', exact: true }).first().click(); await page.getByRole('menuitem', { name: 'Settings', exact: true }).click(); await page.getByRole('region', { name: 'Recurring discovery' }).getByText(/Status: Disabled/).waitFor();
 const disabled = await api('summary'); assert.equal(disabled.schedule.next_run_at, null);
 report.checks.push({ name: 'Two real timer-driven scheduled jobs retain filters and prevent overlapping/duplicate leads; disable persists', status: 'PASS' });
 report.scheduled_job_ids = [...scheduledIds];

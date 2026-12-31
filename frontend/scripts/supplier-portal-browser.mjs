@@ -11,7 +11,7 @@ import { chromium } from "playwright";
 
 const frontend = fileURLToPath(new URL("..", import.meta.url));
 const backend = process.env.SUPPLIER_QA_BACKEND || path.resolve(frontend, "../backend");
-const python = process.env.SUPPLIER_QA_PYTHON || path.join(backend, process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python");
+const python = process.env.SUPPLIER_QA_PYTHON || path.join(backend, process.platform === "win32" ? ".venv312/Scripts/python.exe" : ".venv312/bin/python");
 const data = fs.mkdtempSync(path.join(os.tmpdir(), "cardboard-supplier-browser-"));
 const webPort = process.env.SUPPLIER_QA_WEB_PORT || "3431";
 const apiPort = process.env.SUPPLIER_QA_API_PORT || "8431";
@@ -147,9 +147,9 @@ try {
   await staff.goto(web + "/console/supplier-enquiries");
   await staff.getByRole("link", { name: "Browser Test Packaging" }).click();
   await staff.getByRole("button", { name: "Approve", exact: true }).click();
-  await staff.getByRole("link", { name: "Invite supplier", exact: true }).click();
-  await staff.getByRole("button", { name: "Send invitation" }).click();
-  await staff.waitForURL((url) => url.pathname === "/console/supplier-invitations" && url.searchParams.has("ok"));
+  await staff.getByRole("button", { name: "Invite supplier", exact: true }).click();
+  // Test mode: the same page says that no real email was sent.
+  await staff.waitForURL((url) => url.pathname.startsWith("/console/supplier-enquiries/") && url.searchParams.has("warn"));
   const token = randomBytes(32).toString("base64url");
   const db = new Database(path.join(data, "trade.db"));
   let vendorId;
@@ -521,7 +521,7 @@ try {
     "How you verified this facility": "Reviewed the facility registration.",
   })) await manager.getByLabel(label, { exact: true }).fill(value);
   await manager.getByRole("button", { name: "Create supplier" }).click();
-  await manager.getByText("Supplier created. Issue the account invitation below.").waitFor();
+  await manager.getByText(/^Supplier created\. Test mode: no email was sent\./).waitFor();
   const inviteRow = manager.getByRole("listitem").filter({ hasText: "Manager Invited Supplier" });
   await inviteRow.getByRole("button", { name: "Create invitation link" }).click();
   const invitation = inviteRow.getByLabel("Supplier invitation link");

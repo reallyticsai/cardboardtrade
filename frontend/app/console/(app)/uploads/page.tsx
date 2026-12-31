@@ -1,3 +1,4 @@
+import MoreMenu from "@/components/console/MoreMenu";
 import Link from "next/link";
 import { db } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
@@ -14,8 +15,10 @@ export default async function Uploads() {
   return (
     <>
       <PageHead title="List uploads" sub="Supplier stock lists are uploaded here and become Uploaded lots. Supplier product catalogs go through Catalog review instead.">
-        <a href="/api/console/template" className="btn btn-line !h-10 text-ink">Download supplier template</a>
-        {user.role === "admin" && <Link href="/console/uploads/new" className="btn btn-ink !h-10">New upload</Link>}
+        {user.role === "admin" ? <>
+          <Link href="/console/uploads/new" className="btn btn-ink">New upload</Link>
+          <MoreMenu items={[{ label: "Download supplier template", href: "/api/console/template" }]} />
+        </> : <a href="/api/console/template" className="btn">Download supplier template</a>}
       </PageHead>
       <Panel className="overflow-x-auto">
         <table className="w-full">
@@ -36,7 +39,7 @@ export default async function Uploads() {
             ))}
           </tbody>
         </table>
-        {!rows.length && <EmptyState title="No uploads yet" actions={user.role === "admin" && <Link href="/console/uploads/new" className="btn btn-ink !h-10">New upload</Link>}>Upload a supplier list to start. Each upload keeps the raw file and the template file, then runs the contract check by itself.</EmptyState>}
+        {!rows.length && <EmptyState title="No uploads yet">Upload a supplier list to start. Each upload keeps the raw file and the template file, then runs the contract check by itself.</EmptyState>}
       </Panel>
     </>
   );

@@ -29,19 +29,22 @@ export default function AgentStatusPanel({ agent }: { agent: AgentInfo }) {
   }, [agent, tick]);
   const pills = status ? [["Connection", status.connection], ["Setup", status.setup], ["Worker", status.worker], ["Execution", status.execution]] as const : null;
   // Open by itself when something is wrong, until the person chooses.
-  const open = choice ?? Boolean(status && (status.failure || pills?.some(([, fact]) => fact.tone === "bad")));
+  const open = choice ?? false;
   return (
     <Panel className="mb-5 px-4 py-3">
       <section aria-label={`${agent.name} status`} data-testid="agent-status-panel">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+        <div className="flex flex-wrap items-center gap-3 text-sm sm:flex-nowrap">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
           <p className="font-medium">Agent status</p>
           {!status ? <Pill tone="muted">Checking</Pill> : <>
             {pills?.map(([name, fact]) => <Pill key={name} tone={fact.tone} title={fact.detail}>{name}: {fact.label}</Pill>)}
+            {status.failure && <Pill tone="bad" title={status.failure.reason}>Last run had a failure</Pill>}
             <span className="text-stone">{status.reviews?.count == null ? "Waiting count not reported" : `${status.reviews.count} ${status.reviews.label}`}</span>
           </>}
-          <span className="ml-auto flex flex-wrap gap-2">
-            <button type="button" aria-expanded={open} aria-controls="agent-status-details" onClick={() => setChoice(!open)} className="btn btn-line !h-9 text-sm">{open ? "Hide details" : "Show details"}</button>
-            <button type="button" onClick={() => { setStatus(null); setTick((t) => t + 1); }} className="btn btn-line !h-9 gap-1.5 text-sm"><RefreshCw className="size-3.5" aria-hidden />Refresh status</button>
+          </div>
+          <span className="flex shrink-0 gap-2">
+            {open && <button type="button" onClick={() => { setChoice(true); setStatus(null); setTick((t) => t + 1); }} className="btn btn-line"><RefreshCw className="size-3.5" aria-hidden />Refresh status</button>}
+            <button type="button" aria-expanded={open} aria-controls="agent-status-details" onClick={() => setChoice(!open)} className="btn btn-line">{open ? "Hide details" : "Show details"}</button>
           </span>
         </div>
         <div id="agent-status-details" hidden={!open}>

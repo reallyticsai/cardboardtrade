@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import Link from "next/link";
+import { fmtDate } from "@/lib/trade/time";
 import { Loader2, Paperclip } from "lucide-react";
 
 type V = { id: number; name: string; city: string; status: string; online: number; last: string | null };
@@ -38,7 +39,7 @@ export default function UploadForm({ action, vendors, preselect }: { action: (fd
           <option value="">Choose a vendor</option>
           {vendors.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.city}</option>)}
         </select>
-        {v && <p className="mt-2 text-sm text-stone">{v.online} lots online now · status {v.status}{v.last ? ` · last upload ${v.last.slice(0, 10)}` : " · first upload"}</p>}
+        {v && <p className="mt-2 text-sm text-stone">{v.online} lots online now · status {v.status}{v.last ? ` · last upload ${fmtDate(v.last)}` : " · first upload"}</p>}
       </div>
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2"><span className="field-label">Raw file, as the vendor sent it <span className="font-normal text-stone">Required</span></span><button type="button" onClick={() => setPaste((p) => !p)} className="text-sm underline">{paste ? "Attach files instead" : "Paste email / WhatsApp text"}</button></div>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Pill, Td, Th, counted, fmtInt, fmtLahore } from "../ui";
+import { Pill, Td, Th, counted, fmtInt, fmtDateTime } from "../ui";
 import { EmptyState, StatusBadge } from "../workspace";
 import { BarList } from "../charts";
 import { Card, EmptyPicture, Unread } from "./Card";
@@ -54,7 +54,7 @@ export function LatestActivity({ rows, href }: { rows: Dashboard["activity"]; hr
               <span aria-hidden className={`mt-1.5 size-2 rounded-full ${i ? "bg-line" : "bg-accent"}`} />
               <div className="min-w-0">
                 <p className="line-clamp-2 text-[13.5px] leading-5" title={a.text}>{a.href ? <Link href={a.href} className="hover:underline">{a.text}</Link> : a.text}</p>
-                <p className="text-[12px] leading-4 text-stone">{a.source} · {fmtLahore(a.at)}</p>
+                <p className="text-[12px] leading-4 text-stone">{a.source} · {fmtDateTime(a.at)}</p>
               </div>
             </li>
           ))}
@@ -122,7 +122,7 @@ export function Verification({ v }: { v: NonNullable<Dashboard["verification"]> 
           <ul className="grid grid-cols-2 gap-px border-t border-line/70 bg-line/70">
             {statuses.map(([k, label]) => <li key={k} className="bg-paper"><Link href={`/console/verification?status=${k}`} className="block px-5 py-4 hover:bg-bone/60"><p data-verif={`status:${k}`} data-value={v.byStatus?.[k] == null ? "unreadable" : String(v.byStatus[k])} className="text-xl font-semibold tabular-nums">{val(v.byStatus?.[k])}</p><p className="mt-0.5 text-[13px] text-stone">{label}</p></Link></li>)}
           </ul>
-          {(v.total ?? 0) === 0 && <p className="border-t border-line/70 px-5 py-3 text-[13px] text-stone">No supplier has sent details yet. <Link href="/console/supplier-invitations" className={link}>Open invitations</Link></p>}
+          {(v.total ?? 0) === 0 && <p className="border-t border-line/70 px-5 py-3 text-[13px] text-stone">No supplier has sent details yet. <Link href="/console/verification/suppliers" className={link}>Open invitations</Link></p>}
         </>
       )}
     </Card>
@@ -142,10 +142,10 @@ export function InventoryOverview({ inv, admin }: { inv: Dashboard["inventory"];
         <li><Link href="/console/inventory" className="flex justify-between gap-3 px-5 py-3 hover:bg-bone/60"><span className="flex flex-wrap items-center gap-2">Lots from supplier lists <Pill tone="info">Legacy</Pill></span><span data-inv="Reported lots" data-value={inv.legacyReported == null ? "unreadable" : String(inv.legacyReported)} className="tabular-nums">{val(inv.legacyReported)}</span></Link></li>
         {!inv.demoLots && <li className="flex justify-between gap-3 px-5 py-3"><span className="flex flex-wrap items-center gap-2">Generated lots with model prices <Pill tone="muted">Demo</Pill></span><span data-inv="Demo stock lots" data-value={inv.demoLots == null ? "unreadable" : String(inv.demoLots)} className="tabular-nums">{val(inv.demoLots)}</span></li>}
       </ul>
-      {admin && inv.verifiedLots === 0 && <p className="border-t border-line/70 px-5 py-3 text-[13px] text-stone">There is no verified stock yet. Invite a supplier, approve its company, documents and products, then confirm stock. <Link href="/console/supplier-invitations/new" className={link}>Invite a supplier</Link></p>}
+      {admin && inv.verifiedLots === 0 && <p className="border-t border-line/70 px-5 py-3 text-[13px] text-stone">There is no verified stock yet. Invite a supplier, approve its company, documents and products, then confirm stock. <Link href="/console/verification/suppliers" className={link}>Invite a supplier</Link></p>}
       {inv.uploads && inv.uploads.length > 0 && (
         <div className="overflow-x-auto border-t border-line/70"><table className="w-full"><thead><tr><Th className="!px-5">Latest upload</Th><Th>Status</Th><Th className="text-right">Rows</Th><Th>When</Th></tr></thead>
-          <tbody>{inv.uploads.map((u) => <tr key={u.id}><Td className="!px-5">{admin ? <Link className="hover:underline" href={`/console/uploads/${u.id}`}>{u.vendor}</Link> : u.vendor}</Td><Td><StatusBadge status={u.status} /></Td><Td className="text-right tabular-nums">{u.ok}/{u.total}</Td><Td className="text-stone">{fmtLahore(u.at)}</Td></tr>)}</tbody></table></div>
+          <tbody>{inv.uploads.map((u) => <tr key={u.id}><Td className="!px-5">{admin ? <Link className="hover:underline" href={`/console/uploads/${u.id}`}>{u.vendor}</Link> : u.vendor}</Td><Td><StatusBadge status={u.status} /></Td><Td className="text-right tabular-nums">{u.ok}/{u.total}</Td><Td className="text-stone">{fmtDateTime(u.at)}</Td></tr>)}</tbody></table></div>
       )}
     </Card>
   );

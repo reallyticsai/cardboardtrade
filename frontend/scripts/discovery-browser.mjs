@@ -40,7 +40,7 @@ await check('Admin logs in and runs genuine permitted supplier discovery', async
   await page.goto(`${base}/console/admin/agents/supplier-discovery`);
   await page.getByRole('button', { name: 'Run Now', exact: true }).waitFor({ state: 'visible' });
   const run = page.getByRole('button', { name: 'Run Now', exact: true });
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).first().click(); await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Research product', { exact: true }).fill('corrugated');
   await page.getByLabel('Research city', { exact: true }).fill('Lahore');
   await page.getByLabel('Public supplier website', { exact: false }).fill('https://www.cbi.com.pk/');
@@ -63,10 +63,10 @@ await check('Admin logs in and runs genuine permitted supplier discovery', async
 });
 await check('Evidence source URLs, public business contacts and timestamps appear in Admin', async () => {
   await page.getByRole('button', { name: 'Corruboard Industries', exact: true }).click();
-  const detail = page.getByRole('dialog', { name: 'Supplier details' });
-  await detail.getByRole('heading', { name: 'Sources and evidence' }).waitFor();
+  const detail = page.getByRole('dialog', { name: 'Corruboard Industries' });
+  await detail.getByRole('tab', { name: 'Evidence' }).click();
   await detail.getByText(/info@cbi.com.pk/).first().waitFor();
-  const links = detail.locator('a[href="https://www.cbi.com.pk/"]'); assert.ok(await links.count() >= 2);
+  const links = detail.locator('a[href="https://www.cbi.com.pk/"]'); assert.ok(await links.count() >= 1);
   assert.equal(await links.first().getAttribute('target'), '_blank');
   const data = await api(`leads/${leadId}`); assert.ok(data.sources[0].accessed_at); assert.ok(data.sources[0].evidence.snippets.length);
   fs.mkdirSync(path.join(dataDir, 'screenshots'), { recursive: true });
@@ -90,11 +90,11 @@ await check('Public enquiries cannot add supplier discovery leads', async () => 
   assert.equal(detail.sources.filter((source) => source.source_type === 'Website Submission').length, 0);
   assert.equal(detail.email, 'info@cbi.com.pk');
   await page.goto(`${base}/console/admin/agents/supplier-discovery`); await page.getByRole('button', { name: 'Corruboard Industries', exact: true }).click();
-  await page.getByLabel('Review note', { exact: true }).fill('QA reviewed evidence only; unverified supplier.');
+  await page.getByLabel('Review note').fill('QA reviewed evidence only; unverified supplier.');
   await page.getByRole('button', { name: 'Approve for qualification', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Review saved' }).waitFor();
   assert.equal((await api(`leads/${leadId}`)).status, 'Reviewed');
-  await page.getByRole('button', { name: 'Return to pending', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'More', exact: true }).click(); await page.getByRole('menuitem', { name: 'Return to pending', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Review saved' }).waitFor();
   assert.equal((await api(`leads/${leadId}`)).status, 'Pending Review');
 });

@@ -5,6 +5,7 @@ from typing import Annotated, Optional, Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import Field
 from core.auth import admin
+from agents.supplier_discovery.extraction import clean_contacts
 from agents.supplier_discovery.storage import connection, now, sync_submissions
 from .models import StrictModel, CompareRequest, PriceReference, Evidence
 from .storage import decoded
@@ -64,7 +65,7 @@ def suppliers(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=10
         rows = conn.execute('''SELECT l.id,l.company,l.city,l.status,j.id evaluation_id,j.status evaluation_status,j.report,j.review_status
           FROM discovery_leads l LEFT JOIN qualification_jobs j ON j.id=(SELECT MAX(id) FROM qualification_jobs WHERE lead_id=l.id)
           WHERE l.status IN ('Pending Review','Reviewed') ORDER BY l.id DESC LIMIT ? OFFSET ?''', (page_size, (page-1)*page_size))
-        return {'items': [decoded(r) for r in rows]}
+        return {'items': [clean_contacts(decoded(r)) for r in rows]}
 
 
 @router.post('/suppliers/{lead_id}/evaluate', status_code=202)

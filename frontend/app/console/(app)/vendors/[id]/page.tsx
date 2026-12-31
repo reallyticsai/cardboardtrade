@@ -9,6 +9,7 @@ import { recordVersion, saveLegacy } from "@/lib/trade/legacy-actions";
 import { PageHead, Panel, Pill, Td, Th, fmtDateTime, fmtInt, statusTone } from "@/components/console/ui";
 import { Breadcrumbs, ErrorState, Notice, StatusBadge } from "@/components/console/workspace";
 import { Fact, Section, VerifiedBadge, portalLabel, sourceLabel } from "@/components/console/supplier-ui";
+import MoreMenu from "@/components/console/MoreMenu";
 import { portalGet } from "@/lib/trade/supplier-workspace";
 import { webUrl } from "@/lib/trade/web-url";
 
@@ -59,10 +60,9 @@ export default async function Vendor({ params, searchParams }: { params: Promise
       <Breadcrumbs items={[{ label: "Suppliers", href: "/console/vendors" }, { label: v.code }]} />
       {saveError && <Notice tone="bad">{readNotice(saveError)}</Notice>}{saved && <Notice tone="good">Supplier saved.</Notice>}
       <PageHead title={v.name} sub={v.legal_name ?? undefined}>
-        {user.role === "admin" && <Link href={`/console/vendors/${v.id}/management`} className="btn btn-ink !h-10">Supplier management</Link>}
         <Pill tone={statusTone(v.status)}>{v.status}</Pill>
-        <Link href={`/console/uploads/new?vendor=${v.id}`} className="btn btn-line !h-10">Upload a list</Link>
-        <Link href={`/console/inventory?vendor=${v.id}`} className="btn btn-line !h-10 text-ink">View stock</Link>
+        <MoreMenu items={[{ label: "View stock", href: `/console/inventory?vendor=${v.id}` }, { label: "Upload a list", href: `/console/uploads/new?vendor=${v.id}` }]} />
+        {user.role === "admin" && <Link href={`/console/vendors/${v.id}/management`} className="btn btn-ink">Supplier management</Link>}
       </PageHead>
       {profileResult && !profileResult.ok && <div className="mb-6"><ErrorState what="The portal profile of this supplier" failure={profileResult} retryHref={`/console/vendors/${id}`} /></div>}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.3fr_1fr]">
@@ -123,7 +123,7 @@ export default async function Vendor({ params, searchParams }: { params: Promise
           </dl>
           <div className="mt-4 flex flex-wrap gap-2">
             <Link className="btn !h-9 !px-3 text-sm" href={`/console/vendors/${v.id}/management`}>Supplier management</Link>
-            <Link className="btn !h-9 !px-3 text-sm" href={`/console/supplier-invitations/new?vendor=${v.id}`}>Invite to portal</Link>
+            <Link className="btn !h-9 !px-3 text-sm" href={`/console/verification/suppliers?vendor=${v.id}`}>Invite to portal</Link>
             <Link className="btn !h-9 !px-3 text-sm" href="/console/verification">Verification</Link>
           </div>
         </Section>

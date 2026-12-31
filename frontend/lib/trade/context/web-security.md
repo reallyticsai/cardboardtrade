@@ -1,6 +1,6 @@
 # Website security layer
 
-> Last verified against code: 2026-12-29
+> Last verified against code: 2026-12-31
 
 ## Purpose
 Every page, action and API route checks the user itself. The parts below are extra protection on top.
@@ -30,7 +30,13 @@ After a form is saved, the message travels in the link. `sealNotice(text)` signs
 - Per-visitor limits need `TRUSTED_PROXY_HOPS`. All IPv6 addresses in one `/64` block count as one visitor.
 - Files are checked by ClamAV when it is installed. `UPLOAD_REQUIRE_MALWARE_SCAN=true` refuses unchecked files.
 
+## Public webhook address (`webhook-forward.ts`)
+- `POST /api/v1/stock-hooks/resend` is open to the internet, because Resend has no login.
+- The website refuses more than 256 KB and calls without signature headers. It forwards only the body, the content type and the three signature headers, never cookies. The backend checks the signature and decides.
+- The caller sees only a status and a short message, never backend details.
+
 ## Tests
+- `node --test scripts/webhook-time.test.mjs`: the public webhook address and Pakistan time.
 - `node --test scripts/security-helpers.test.mjs`: passwords, messages, links and visitor addresses.
 - `scripts/security-browser.mjs`: attacks a disposable server (guessing, forged links, injected scripts, other buyers' requests, large uploads). Needs `BASE_URL`, `API_URL` and `TRADE_DATA_DIR`. With `PROXY_URL` (the same site on a second port, started with `TRUSTED_PROXY_HOPS=1` and an https `SUPPLIER_PUBLIC_URL`) it also tests the per-visitor limits.
 - `scripts/enquiry-request.test.mjs`: the public form limits.

@@ -260,13 +260,14 @@ await check("shared sidebar active, hover and keyboard states stay light", async
 
 await check("AI Control Center tabs, compact cards and ten connected detail dashboards", async () => {
   await page.goto(`${base}/console/admin/agents`);
-  await page.getByRole("tab", { name: "Supplier (4)", exact: true }).click();
-  assert.equal(await page.getByTestId("agent-card").count(), 4);
   await page.getByText("Reachable", { exact: true }).waitFor();
   assert.equal(await page.getByTestId("agent-dashboard").count(), 0);
   const detailUrls = [];
-  for (const [name, count] of [["Supplier (4)",4], ["Buyer (4)",4], ["Operations (2)",2]]) {
-    await page.getByRole("tab", { name, exact: true }).click();
+  const sections = page.getByRole("navigation", { name: "AI Control Center pages" });
+  for (const [name, count] of [["Supplier",4], ["Buyer",4], ["Operations",2]]) {
+    await sections.getByRole("link", { name, exact: true }).click();
+    await page.getByRole("region", { name: `${name} agents`, exact: true }).waitFor();
+    assert.equal(await sections.locator('[aria-current="page"]').innerText(), name);
     assert.equal(await page.getByTestId("agent-card").count(), count);
     detailUrls.push(...await page.getByTestId("agent-card").evaluateAll((cards) => cards.map((c) => c.getAttribute("href"))));
   }
@@ -280,14 +281,15 @@ await check("AI Control Center tabs, compact cards and ten connected detail dash
   await page.getByRole("button", { name: "Run Now", exact: true }).waitFor();
   assert.equal(await page.getByRole("region", { name: "Discovery settings" }).isVisible(), false);
   await page.getByRole("tab", { name: "History", exact: true }).click();
-  await page.getByRole("heading", { name: "Research job history" }).waitFor();
+  const history = page.locator("#discovery-History");
+  await history.getByRole("columnheader", { name: "Job", exact: true }).or(history.getByText("No research jobs yet.", { exact: true })).waitFor();
 });
 
 await check("Admin pages and operator pages are reachable for Admin", async () => {
   for (const [url, title] of [["/console/admin/users", "Users & Roles"], ["/console/admin/pricing", "Container pricing"], ["/console/inventory", "Uploaded lots"], ["/console/uploads", "List uploads"], ["/console/vendors", "Suppliers"], ["/console/buyers", "Buyers"], ["/console/enquiries", "Enquiries"], ["/console/sendouts", "Sendouts"]]) {
     const response = await page.goto(`${base}${url}`, { waitUntil: "domcontentloaded" });
     assert.equal(response.status(), 200, url);
-    await page.getByRole("heading", { name: title, exact: true }).waitFor();
+    await page.getByRole("heading", { name: title, exact: true }).first().waitFor();
   }
 });
 

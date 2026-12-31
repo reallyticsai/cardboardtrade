@@ -6,12 +6,12 @@ import AgentConnectionBadge from "./AgentConnectionBadge";
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  CheckCircle2,
   ExternalLink,
   FileSearch,
   RefreshCw,
 } from "lucide-react";
-import { PageHead, Panel, Pill, Stat, LoadingSkeleton } from "./ui";
+import { fmtDate, fmtDateTime, PageHead, Panel, Pill, Stat, LoadingSkeleton } from "./ui";
+import DetailPanel, { DataRows, EvidenceList, Facts, HistoryList, PanelSection } from "./DetailPanel";
 import { TabBar, useUrlTab } from "./Tabs";
 
 type Finding = {
@@ -93,6 +93,11 @@ type Job = {
   report: Report | null;
   review_status: string;
   review_note: string;
+  lead_id?: number | null;
+  created_at?: string;
+  finished_at?: string | null;
+  reviewed_at?: string | null;
+  reviewed_by?: string | null;
 };
 type Summary = {
   ai_configuration?: {
@@ -254,14 +259,6 @@ export default function SupplierQualification() {
       clearInterval(timer);
     };
   }, [selectedId, selectedStatus]);
-  useEffect(() => {
-    if (!selectedId) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSelected(null);
-    };
-    document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [selectedId]);
 
   async function action(fn: () => Promise<void>) {
     setBusy(true);
@@ -278,7 +275,7 @@ export default function SupplierQualification() {
   async function openJob(id: number) {
     const job = await api<Job>(`jobs/${id}`);
     setSelected(job);
-    setReviewNote(job.review_note || "");
+    setReviewNote("");
   }
   async function evaluate(lead: Supplier) {
     await action(async () => {
@@ -293,6 +290,19 @@ export default function SupplierQualification() {
   }
 
   const report = selected?.report;
+  const closeJob = () => { setSelected(null); setReviewNote(""); setError(""); };
+  const company = selected && suppliers.find((lead) => lead.evaluation_id === selected.id || (selected.lead_id && lead.id === selected.lead_id))?.company;
+  const canReview = !busy && !!reviewNote.trim() && selected?.status === "Completed";
+  const review = (status: string) => selected && void action(async () => {
+    await api(`jobs/${selected.id}/review`, { status, note: reviewNote });
+    await openJob(selected.id);
+  });
+  function reviewPrice(reference: Price["reference"]) {
+    if (!selected) return;
+    setPriceEntry(JSON.stringify({ job_id: selected.id, reference }, null, 2));
+    setTab("Market Prices");
+    closeJob();
+  }
   return (
     <article data-testid="qualification-dashboard">
       <PageHead
@@ -300,13 +310,13 @@ export default function SupplierQualification() {
         sub="Check supplier evidence and market prices, with the final decision made by an admin."
       >
         <AgentConnectionBadge endpoint="/api/console/qualification/summary" />
-        <button className={buttonClass} onClick={() => void refresh()}>
-          <RefreshCw size={14} />
+        <button className="btn" onClick={() => void refresh()}>
+          <RefreshCw size={15} />
           Refresh
         </button>
       </PageHead>
       <SupplierPublicEvidence />
-      {error && (
+      {error && !selected && (
         <div
           role="alert"
           className="mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"
@@ -398,7 +408,7 @@ export default function SupplierQualification() {
                     <td className="px-4 py-4 font-medium">
                       {lead.evaluation_id ? (
                         <button
-                          className="text-accent hover:underline"
+                          className="text-left text-ink hover:text-accent hover:underline"
                           onClick={() =>
                             void action(() => openJob(lead.evaluation_id!))
                           }
@@ -672,7 +682,7 @@ export default function SupplierQualification() {
             {jobs.flatMap(job => job.report?.market_observations || []).map((observation, index) => <details key={`${observation.source_url}-${index}`} className="mt-3 border-t border-line pt-3">
               <summary className="cursor-pointer text-sm font-medium">{observation.published_price}</summary>
               <p className="my-2 text-xs text-stone">{observation.comparability}</p>
-              <p className="my-2 text-xs text-stone">Observed {observation.observed_at}</p>
+              <p className="my-2 text-xs text-stone">Observed {fmtDate(observation.observed_at)}</p>
               <SourceLink url={observation.source_url} />
               <p className="mt-2 whitespace-pre-wrap text-sm">{observation.quote}</p>
             </details>)}
@@ -704,7 +714,7 @@ export default function SupplierQualification() {
                   <p className="mb-2 text-xs text-stone">
                     {Object.values(price.reference.specification).join(" · ")} ·{" "}
                     {price.reference.delivery_terms || "Delivery terms unknown"}{" "}
-                    · Observed {price.reference.observed_at}
+                    · Observed {fmtDate(price.reference.observed_at)}
                   </p>
                   <SourceLink url={price.reference.source_url} />
                 </div>
@@ -862,261 +872,86 @@ export default function SupplierQualification() {
         )}
       </details>
       {selected && (
-        <div
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 sm:p-8"
-          onClick={() => setSelected(null)}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label="Supplier evaluation details"
-            className="my-4 w-full max-w-4xl rounded-xl border border-line bg-paper p-5 shadow-xl sm:p-7"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-xl font-semibold">
-                Evaluation #{selected.id}
-              </h2>
-              <button className={buttonClass} onClick={() => setSelected(null)}>
-                Close
-              </button>
-            </div>
-            <Pill>{selected.status}</Pill>
-            {selected.error && (
-              <p role="alert" className="mt-3 text-sm text-red-800">
-                {selected.error}
-              </p>
-            )}
-            {report ? (
-              <>
-                <p className="mt-4 text-sm leading-6">{report.summary}</p>
-                <div className="my-4 flex flex-wrap gap-2">
-                  <Pill>
-                    Evidence coverage {report.evidence_coverage ?? "—"}%
-                  </Pill>
-                  <Pill
-                    tone={report.ai.status === "Available" ? "good" : "warn"}
-                  >
-                    AI analysis {report.ai.status.toLowerCase()}
-                  </Pill>
-                </div>
-                {report.ai.reason && (
-                  <p className="mb-3 text-xs text-stone">{report.ai.reason}</p>
-                )}
-                <p className="text-xs text-stone">{report.score_explanation}</p>
-                <h3 className="mb-3 mt-6 font-semibold">
-                  Verification findings
-                </h3>
-                {report.findings.map((finding) => (
-                  <details
-                    key={finding.category}
-                    className="mb-2 rounded-lg border border-line p-3"
-                  >
-                    <summary className="flex cursor-pointer items-center justify-between gap-3 text-sm capitalize">
-                      {finding.category}
-                      <Pill
-                        tone={
-                          finding.result === "Supported"
-                            ? "good"
-                            : finding.result === "Conflicting"
-                              ? "bad"
-                              : "warn"
-                        }
-                      >
-                        {finding.result}
-                      </Pill>
-                    </summary>
-                    <p className="mt-3 text-sm">{finding.claim}</p>
-                    <p className="my-2 text-sm text-stone">
-                      {finding.explanation}
-                    </p>
-                    {finding.source_urls.map((url) => (
-                      <div key={url}>
-                        <SourceLink url={url} />
-                      </div>
-                    ))}
-                    <p className="my-2 text-xs text-stone">
-                      Checked {finding.checked_at}
-                    </p>
-                    <p className="text-sm">{finding.next_action}</p>
-                    {finding.manual_reference_urls.map((url) => (
-                      <div key={url}>
-                        <SourceLink url={url} />
-                      </div>
-                    ))}
-                  </details>
-                ))}
-                <details className="mt-5 rounded-lg border border-line p-4">
-                  <summary className="cursor-pointer font-medium">
-                    Evidence sources ({report.evidence.length})
-                  </summary>
-                  {report.evidence.map((source) => (
-                    <div
-                      className="mt-4 border-t border-line pt-3"
-                      key={source.id}
-                    >
-                      <Pill>
-                        {source.kind === "supplier"
-                          ? "Supplier claim"
-                          : source.kind === "independent"
-                            ? "Independent public reference"
-                            : source.kind}
-                      </Pill>
-                      <p className="my-2 text-xs text-stone">
-                        {source.id} · {source.observed_at}
-                      </p>
-                      <SourceLink url={source.url} />
-                      <p className="mt-2 whitespace-pre-wrap break-words text-xs leading-5 text-stone">
-                        {source.text}
-                      </p>
+        <DetailPanel
+          key={selected.id}
+          title={company || `Check #${selected.id}`}
+          place={company ? `Check #${selected.id}` : undefined}
+          status={<Pill tone={selected.status === "Completed" ? "good" : selected.status === "Failed" ? "bad" : "warn"}>{selected.status}</Pill>}
+          onClose={closeJob}
+          notice={(error || selected.error) && <p role="alert" className="mb-3 rounded-[8px] bg-[#fbe6e1] px-3 py-2 text-[#a12d16]">{error || selected.error}</p>}
+          tabs={report ? [
+            { id: "overview", label: "Overview", content: <>
+              <p className="leading-6">{report.summary}</p>
+              <div className="flex flex-wrap gap-2">
+                <Pill>Evidence coverage {report.evidence_coverage ?? "—"}%</Pill>
+                <Pill tone={report.ai.status === "Available" ? "good" : "warn"}>AI analysis {report.ai.status.toLowerCase()}</Pill>
+              </div>
+              {report.ai.reason && <p className="text-stone">{report.ai.reason}</p>}
+              <p className="text-stone">{report.score_explanation}</p>
+              <PanelSection title="What to do next"><p>{report.recommendation}</p></PanelSection>
+              {!!report.risk_flags.length && <PanelSection title={`Open checks (${report.risk_flags.length})`}><ul className="grid list-disc gap-1.5 pl-5">{report.risk_flags.map((flag) => <li key={flag}>{flag}</li>)}</ul></PanelSection>}
+              {!!report.research_errors.length && <PanelSection title="Research problems"><ul className="grid list-disc gap-1.5 pl-5 text-red-800">{report.research_errors.map((message, index) => <li key={index}>{message}</li>)}</ul></PanelSection>}
+            </> },
+            { id: "evidence", label: "Evidence", content: <>
+              <PanelSection title="Findings"><ul className="grid">{report.findings.map((finding) => (
+                <li key={finding.category} className="grid gap-1.5 border-b border-line/70 py-3 first:pt-0 last:border-0">
+                  <div className="flex items-center justify-between gap-3"><b className="font-medium capitalize">{finding.category}</b><Pill tone={finding.result === "Supported" ? "good" : finding.result === "Conflicting" ? "bad" : "warn"}>{finding.result}</Pill></div>
+                  <p>{finding.claim}</p>
+                  <p className="text-stone">{finding.explanation}</p>
+                  {finding.next_action && <p>Next: {finding.next_action}</p>}
+                  {[...new Set([...finding.source_urls, ...finding.manual_reference_urls])].map((url) => <div key={url}><SourceLink url={url} /></div>)}
+                  <p className="text-[13px] text-stone">Checked {fmtDateTime(finding.checked_at)}</p>
+                </li>
+              ))}</ul></PanelSection>
+              <PanelSection title={`Sources (${report.evidence.length})`}><EvidenceList facts={report.evidence.map((source) => ({
+                label: source.kind === "supplier" ? "Supplier claim" : source.kind === "independent" ? "Independent public reference" : source.kind.charAt(0).toUpperCase() + source.kind.slice(1),
+                value: source.id, url: source.url, source: "the saved record", at: source.observed_at, quote: source.text,
+              }))} /></PanelSection>
+              {Object.entries(report.ai_workloads || { supplier: report.ai }).map(([workload, result]) => (
+                <PanelSection key={workload} title={`AI notes · ${workload} · ${result.status}`}>
+                  {(result.key_name || result.reason) && <p className="text-stone">{[result.key_name, result.reason].filter(Boolean).join(" · ")}</p>}
+                  {Object.entries(result.analysis || {}).filter(([field, points]) => field !== "prices" && points.length > 0).map(([field, points]) => (
+                    <div key={field}><h4 className="capitalize text-stone">{field.replaceAll("_", " ")}</h4>
+                      <EvidenceList facts={points.map((point) => {
+                        const source = report.evidence.find((item) => item.id === point.evidence_id);
+                        return { label: point.value, url: source?.url, source: point.evidence_id, at: source?.observed_at, quote: point.quote };
+                      })} />
                     </div>
                   ))}
-                </details>
-                {Object.entries(
-                  report.ai_workloads || { supplier: report.ai },
-                ).map(([workload, result]) => (
-                  <details
-                    key={workload}
-                    className="mt-4 rounded-lg border border-line p-4"
-                  >
-                    <summary className="cursor-pointer text-sm font-medium">
-                      Source-linked AI annotations · {workload} ·{" "}
-                      {result.status}
-                    </summary>
-                    <p className="my-2 text-xs text-stone">
-                      {result.key_name} {result.reason}
-                    </p>
-                    {Object.entries(result.analysis || {})
-                      .filter(([field]) => field !== "prices")
-                      .map(([field, points]) => (
-                        <div key={field} className="mt-3">
-                          <h4 className="text-sm capitalize">
-                            {field.replaceAll("_", " ")}
-                          </h4>
-                          {points.map((point, index) => (
-                            <p key={index} className="mt-1 text-xs text-stone">
-                              {point.value} · {point.evidence_id} · “
-                              {point.quote}”
-                            </p>
-                          ))}
-                        </div>
-                      ))}
-                  </details>
-                ))}
-                {!!report.provisional_prices?.length && (
-                  <details className="mt-4 rounded-lg border border-line p-4">
-                    <summary className="cursor-pointer text-sm font-medium">
-                      Provisional extracted prices requiring Admin confirmation
-                    </summary>
-                    {report.provisional_prices.map((price, index) => (
-                      <div
-                        key={index}
-                        className="mt-3 border-t border-line pt-3"
-                      >
-                        <p className="text-sm">
-                          {price.description} · {price.amount} {price.currency}
-                        </p>
-                        <SourceLink url={price.source_url} />
-                        <button
-                          className={`${buttonClass} mt-2`}
-                          onClick={() => {
-                            setPriceEntry(
-                              JSON.stringify(
-                                { job_id: selected.id, reference: price },
-                                null,
-                                2,
-                              ),
-                            );
-                            setTab("Market Prices");
-                            setSelected(null);
-                          }}
-                        >
-                          Review Price Reference
-                        </button>
-                      </div>
-                    ))}
-                  </details>
-                )}
-                <details className="mt-4 rounded-lg border border-line p-4">
-                  <summary className="cursor-pointer text-sm font-medium">
-                    Market references and open checks
-                  </summary>
-                  <p className="my-3 text-sm">
-                    {report.comparison?.status ||
-                      "Open the Market Prices tab to compare specifications."}
-                  </p>
-                  {report.market_references?.map((price) => (
-                    <div className="mb-2" key={price.id}>
-                      <p className="text-sm">
-                        {price.reference.description} · {price.reference.amount}{" "}
-                        {price.reference.currency}
-                      </p>
-                      <SourceLink url={price.reference.source_url} />
-                    </div>
-                  ))}
-                  {report.risk_flags.map((flag) => (
-                    <p className="mt-2 text-xs text-stone" key={flag}>
-                      {flag}
-                    </p>
-                  ))}
-                  {report.research_errors.map((message, index) => (
-                    <p className="mt-2 text-xs text-red-800" key={index}>
-                      {message}
-                    </p>
-                  ))}
-                </details>
-                <p className="mt-5 text-sm">{report.recommendation}</p>
-                <div className="mt-5 border-t border-line pt-4">
-                  <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-                    <CheckCircle2 size={16} />
-                    Admin review · {selected.review_status}
-                  </h3>
-                  <label className="text-xs text-stone">
-                    Review note
-                    <textarea
-                      className={`${inputClass} mt-1`}
-                      rows={3}
-                      value={reviewNote}
-                      onChange={(e) => setReviewNote(e.target.value)}
-                    />
-                  </label>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {["Reviewed", "Documents Requested", "Rejected"].map(
-                      (status) => (
-                        <button
-                          disabled={
-                            busy ||
-                            !reviewNote.trim() ||
-                            selected.status !== "Completed"
-                          }
-                          className={buttonClass}
-                          key={status}
-                          onClick={() =>
-                            void action(async () => {
-                              await api(`jobs/${selected.id}/review`, {
-                                status,
-                                note: reviewNote,
-                              });
-                              await openJob(selected.id);
-                            })
-                          }
-                        >
-                          {status}
-                        </button>
-                      ),
-                    )}
-                  </div>
+                </PanelSection>
+              ))}
+            </> },
+            (!!report.provisional_prices?.length || !!report.market_references?.length || !!report.market_observations?.length || !!report.comparison) && { id: "prices", label: "Prices", content: <>
+              <p>{report.comparison?.status || "Open the Market Prices tab to compare specifications."}</p>
+              {!!report.provisional_prices?.length && <PanelSection title="Prices to confirm">{report.provisional_prices.map((price, index) => (
+                <div key={index} className="grid gap-2 border-b border-line/70 pb-3 last:border-0">
+                  <div className="flex flex-wrap items-center justify-between gap-3"><p className="font-medium">{price.description} · {price.amount} {price.currency}</p><button type="button" className="btn" onClick={() => reviewPrice(price)}>Review price reference</button></div>
+                  <DataRows value={price} skip={["description", "amount", "currency", "source_url"]} />
+                  <SourceLink url={price.source_url} />
                 </div>
-              </>
-            ) : (
-              <p className="my-5 text-sm text-stone">
-                {selected.status === "Failed"
-                  ? "Evaluation failed. Review the error and retry the evaluation."
-                  : "The report will appear when evaluation completes."}
-              </p>
-            )}
-          </section>
-        </div>
+              ))}</PanelSection>}
+              {!!report.market_references?.length && <PanelSection title="Market references">{report.market_references.map((price) => (
+                <div key={price.id}><p>{price.reference.description} · {price.reference.amount} {price.reference.currency}</p><SourceLink url={price.reference.source_url} /></div>
+              ))}</PanelSection>}
+              {!!report.market_observations?.length && <PanelSection title="Published prices"><EvidenceList facts={report.market_observations.map((item) => ({ label: item.published_price, url: item.source_url, at: item.observed_at, quote: item.quote }))} /></PanelSection>}
+            </> },
+            { id: "history", label: "History", content: <HistoryList items={[
+              { at: selected.reviewed_at, by: selected.reviewed_by, title: `Admin review: ${selected.review_status}`, detail: selected.review_note },
+              ...(selected.finished_at ? [{ at: selected.finished_at, title: `Check ${selected.status.toLowerCase()}` }] : []),
+              ...(selected.created_at ? [{ at: selected.created_at, title: "Check started" }] : []),
+            ]} /> },
+          ] : [{ id: "overview", label: "Overview", content: <>
+            <p className="text-stone">{selected.status === "Failed" ? "Evaluation failed. Review the error and retry the evaluation." : "The report will appear when the check is complete."}</p>
+            {selected.review_note && <Facts rows={[["Admin review", selected.review_status], ["Review note", selected.review_note]]} />}
+          </> }]}
+          note={report ? { value: reviewNote, onChange: setReviewNote, label: "Review note (required)", disabled: busy } : undefined}
+          primary={!!report && { label: "Mark as reviewed", disabled: !canReview, title: reviewNote.trim() ? undefined : "Write a review note first", onClick: () => review("Reviewed") }}
+          secondary={!!report && { label: "Documents requested", disabled: !canReview, title: reviewNote.trim() ? undefined : "Write a review note first", onClick: () => review("Documents Requested") }}
+          more={report ? [
+            { label: "Rejected", danger: true, disabled: !canReview, title: reviewNote.trim() ? undefined : "Write a review note first", onSelect: () => review("Rejected") },
+            report.provisional_prices?.length === 1 && { label: "Review price reference", onSelect: () => reviewPrice(report.provisional_prices![0]) },
+          ] : []}
+        />
       )}
     </article>
   );

@@ -10,11 +10,11 @@ const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const base='http://localhost:3026/console/admin/agents/buyer-discovery';
 try {
  await page.goto(base);
- await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await page.getByRole('tab',{name:'Settings',exact:true}).click();
  await expect(page.getByLabel('country',{exact:true})).toHaveValue('Pakistan');
  await page.getByLabel('city',{exact:true}).fill('QA Lahore');
  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/settings')&&r.request().method()==='POST'),page.getByRole('button',{name:'Save Settings',exact:true}).click()]);
- await page.reload();await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await page.reload();await page.getByRole('tab',{name:'Settings',exact:true}).click();
  await assert.doesNotReject(()=>page.getByLabel('city',{exact:true}).waitFor());
  await expect(page.getByLabel('city',{exact:true})).toHaveValue('QA Lahore');
  await page.getByRole('button',{name:'Buyer Leads',exact:true}).click();
@@ -30,7 +30,7 @@ try {
  await page.getByRole('button',{name:'Activity & History',exact:true}).click();
  await page.getByText('Settings saved',{exact:false}).first().waitFor();
  await page.screenshot({path:out+'/qa-audit-browser.png',fullPage:true});
- await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await page.getByRole('tab',{name:'Settings',exact:true}).click();
  await page.getByRole('button',{name:'Request resume',exact:true}).click();
  await page.getByRole('alert').filter({hasText:'403'}).waitFor();
  assert.equal(errors.length,0);

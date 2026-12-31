@@ -2,10 +2,12 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/trade/auth";
 import { readNotice, sealNotice } from "@/lib/trade/notice";
-import { TEST_MODE_INVITE } from "@/lib/trade/supplier-workspace";
+import { inviteQuery, readInvite, sendInvitation, type InviteFlash } from "@/lib/trade/supplier-invites";
+import InviteNotice from "@/components/console/InviteNotice";
+import SubmitButton from "@/components/console/SubmitButton";
 import type { SupplierChecklist } from "@/lib/trade/supplier-checklist";
 import { portal } from "@/lib/trade/supplier-portal";
-import { PageHead, Panel } from "@/components/console/ui";
+import { PageHead, Panel, fmtDate, fmtDateTime } from "@/components/console/ui";
 import { Breadcrumbs, Notice } from "@/components/console/workspace";
 
 async function mutate(id: string, form: FormData) {
@@ -20,8 +22,7 @@ async function mutate(id: string, form: FormData) {
     path = "/admin/link";
     body = { vendor_id: Number(id), email: form.get("email") };
   } else if (action === "invite") {
-    path = base + "/invite";
-    body = { resend: form.has("resend"), authorization: form.get("authorization") };
+    redirect(`/console/vendors/${id}/management?${inviteQuery(await sendInvitation({ vendor: Number(id) }), "", id)}`);
   } else if (action === "review") {
     path = base + "/review";
     body = { revision_id: Number(form.get("revision_id")), decision: form.get("decision"), reason: form.get("reason") };
@@ -57,10 +58,6 @@ async function mutate(id: string, form: FormData) {
     notFound();
   }
   const response = await portal(path, body, "admin").catch(() => null);
-  if (response?.ok && action === "invite") {
-    const mode = await response.json().then((result) => result.mode).catch(() => undefined);
-    if (mode !== "resend") redirect(`/console/vendors/${id}/management?error=1&msg=${encodeURIComponent(sealNotice(TEST_MODE_INVITE))}`);
-  }
   if (response?.ok) redirect(`/console/vendors/${id}/management?saved=1`);
   const detail: unknown = await response?.json().then((body) => body.detail).catch(() => undefined);
   const query = new URLSearchParams({ error: "1" });
@@ -81,7 +78,7 @@ type Workspace = {
   catalog_products: { id: number; name: string }[];
 };
 
-export default async function VendorManagement({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; error?: string; msg?: string }> }) {
+export default async function VendorManagement({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<InviteFlash & { again?: string; saved?: string; error?: string; msg?: string }> }) {
   await requireUser("admin");
   const { id } = await params;
   if (!/^\d{1,12}$/.test(id)) notFound();
@@ -89,11 +86,13 @@ export default async function VendorManagement({ params, searchParams }: { param
   if (response?.status === 404) notFound();
   if (!response?.ok) return <Notice tone="bad">Supplier management is unavailable. Check the backend and supplier portal schema.</Notice>;
   const { vendor, profile, records, onboarding, invitations, activity, qualification, catalog_products } = await response.json() as Workspace;
-  const { saved, error, msg } = await searchParams;
+  const { saved, error, msg, ...flash } = await searchParams;
   const action = mutate.bind(null, id);
+  const sendAgain = async () => { "use server"; const form = new FormData(); form.set("action", "invite"); await mutate(id, form); };
   return <>
     <Breadcrumbs items={[{ label: "Suppliers", href: "/console/vendors" }, { label: vendor.name, href: `/console/vendors/${id}` }, { label: "Supplier management" }]} />
     <PageHead title={vendor.name} sub="Supplier account, submissions and verification history" />
+    <InviteNotice result={readInvite(flash)} again={flash.again ? sendAgain : undefined} />
     {saved && <Notice tone="good">Action saved.</Notice>}
     {error && <Notice tone="bad">{readNotice(msg) ?? "The action could not be completed. Check the supplier record and try again."}</Notice>}
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -114,12 +113,10 @@ export default async function VendorManagement({ params, searchParams }: { param
       <Panel className="min-w-0 p-5"><h2 className="mb-3 text-[15px] font-medium">Invitation history</h2>
         {profile && !profile.suspended && !profile.email_verified_at && <form action={action} className="grid gap-2">
           <input type="hidden" name="action" value="invite" />
-          <label className="grid gap-1">For live delivery, enter SEND LIVE<input className={input} name="authorization" maxLength={20} /></label>
-          <label><input type="checkbox" name="resend" /> Replace existing invitation</label>
-          <button className={button}>Send invitation</button>
+          <SubmitButton className={button}>{invitations.some((item) => !["Expired", "Accepted", "Revoked"].includes(item.state)) ? "Send again" : "Send invitation"}</SubmitButton>
         </form>}
         <ul className="mt-3 grid gap-3">{invitations.map((item) => <li key={item.id} className="border-t border-line pt-3">
-          <div className="break-all">{item.state} · {item.email}</div><div className="text-sm text-stone">Expires {item.expires_at.slice(0, 10)}</div>
+          <div className="break-all">{item.state} · {item.email}</div><div className="text-sm text-stone">Expires {fmtDate(item.expires_at)}</div>
           {!["Expired", "Accepted", "Revoked"].includes(item.state) && <form action={action}>
             <input type="hidden" name="action" value="revoke" /><input type="hidden" name="identifier" value={item.id} />
             <button className="underline">Revoke invitation</button>
@@ -201,7 +198,7 @@ export default async function VendorManagement({ params, searchParams }: { param
     </Panel>)}</div>
     <Panel className="mt-6 p-5"><h2 className="mb-3 text-[15px] font-medium">Activity history</h2>
       {!activity.length && <p>No activity recorded.</p>}
-      <ul className="grid gap-2 text-sm">{activity.map((item, i) => <li key={i}>{item.created_at} · {item.action} · {item.actor_id ? `Admin #${item.actor_id}` : "Supplier"} <span className="text-stone">{item.detail}</span></li>)}</ul>
+      <ul className="grid gap-2 text-sm">{activity.map((item, i) => <li key={i}>{fmtDateTime(item.created_at)} · {item.action} · {item.actor_id ? `Admin #${item.actor_id}` : "Supplier"} <span className="text-stone">{item.detail}</span></li>)}</ul>
     </Panel>
   </>;
 }

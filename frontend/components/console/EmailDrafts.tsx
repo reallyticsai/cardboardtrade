@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiJson, postInit } from "@/lib/trade/client-api";
-import { Panel } from "./ui";
+import { Panel, fmtDateTime } from "./ui";
 
 const kinds = ["to", "cc", "bcc"] as const;
 type Kind = typeof kinds[number];
@@ -148,7 +148,7 @@ export default function EmailDrafts({initialTab = "Overview", showNavigation = t
       <h2 className="mb-3 font-semibold">Drafts</h2>
       {!rows.length && <p className="text-sm text-stone">No drafts have been saved.</p>}
       {rows.map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3">
-        <div className="min-w-0 text-sm"><p className="break-all font-medium">Draft #{row.id} · {row.subject || "(No subject)"}</p><p className="mt-1 break-all text-xs text-stone">{row.sender} → {row.recipient_summary||"No recipients"}</p><p className="mt-1 text-xs text-stone">{row.status} · {row.approval_status} · Revision {row.revision} · {row.attachment_count??0} attachments · Updated {row.updated_at?new Date(row.updated_at).toLocaleString():"Unknown"}</p></div>
+        <div className="min-w-0 text-sm"><p className="break-all font-medium">Draft #{row.id} · {row.subject || "(No subject)"}</p><p className="mt-1 break-all text-xs text-stone">{row.sender} → {row.recipient_summary||"No recipients"}</p><p className="mt-1 text-xs text-stone">{row.status} · {row.approval_status} · Revision {row.revision} · {row.attachment_count??0} attachments · Updated {row.updated_at?fmtDateTime(row.updated_at):"Unknown"}</p></div>
         <button className="btn btn-line" disabled={busy} onClick={() => void run(async () => {
           open(await api<Draft>(`/${row.id}`)); await loadApprovals(row.id);
         })}>Open draft</button>
@@ -230,7 +230,7 @@ export default function EmailDrafts({initialTab = "Overview", showNavigation = t
         {a.status === "Approved" && <button className="btn btn-ink" disabled={busy} onClick={() => setConfirm(a)}>Send Now</button>}
       </details>)}
       {history.map(revision => <details key={revision.revision_number} className="mt-3 rounded border border-line p-3">
-        <summary>Revision {revision.revision_number} · {revision.action} · Admin #{revision.edited_by} · {new Date(revision.created_at).toLocaleString()}</summary>
+        <summary>Revision {revision.revision_number} · {revision.action} · Admin #{revision.edited_by} · {fmtDateTime(revision.created_at)}</summary>
         <p>{revision.snapshot.subject}</p>
         <pre className="whitespace-pre-wrap break-words">{revision.snapshot.body_text}</pre>
         <AttachmentManifest files={revision.snapshot.attachments}/>
@@ -249,8 +249,8 @@ export default function EmailDrafts({initialTab = "Overview", showNavigation = t
     {tab === "Outbox" && <Panel className="p-5">
       <h2 className="font-semibold">{initialTab === "Sent" ? "Sent messages" : "Outbox"}</h2>
       <form className="my-3 flex flex-wrap gap-2" onSubmit={e => {e.preventDefault(); void run(() => loadOutbox());}}>
-        <input className="field" aria-label="Search outbox" value={query} onChange={e => setQuery(e.target.value)}/>
-        <select className="field" aria-label="Submission status" value={filter} onChange={e => setFilter(e.target.value)}>
+        <input className="field !w-64" placeholder="Search" aria-label="Search outbox" value={query} onChange={e => setQuery(e.target.value)}/>
+        <select className="field !w-56" aria-label="Submission status" value={filter} onChange={e => setFilter(e.target.value)}>
           <option value="">All submission states</option>
           {["Pending Approval","Approved","Rejected","Sending","Provider Accepted","Failed","Submission Outcome Unknown"].map(state => <option key={state}>{state}</option>)}
         </select>
@@ -259,15 +259,15 @@ export default function EmailDrafts({initialTab = "Overview", showNavigation = t
       {!outbox.rows.length && !outbox.supplier_access?.length && <p>No matching submission attempts.</p>}
       {!!outbox.supplier_access?.length && <div className="mt-3 overflow-x-auto"><h3 className="text-sm font-medium">Supplier access emails</h3>
         <table className="mt-2 w-full text-left text-sm"><thead><tr><th>Type</th><th>Recipient</th><th>Supplier</th><th>Status</th><th>Created</th><th>Provider reference</th></tr></thead><tbody>
-        {outbox.supplier_access.map(item => <tr key={item.ref}><td>{item.type} · {item.purpose}</td><td>{item.recipient}</td><td>{item.supplier ?? "—"}</td><td>{item.status}</td><td>{item.created_at}</td><td>{item.provider_reference ? "Yes" : "No"}</td></tr>)}
+        {outbox.supplier_access.map(item => <tr key={item.ref}><td>{item.type} · {item.purpose}</td><td>{item.recipient}</td><td>{item.supplier ?? "—"}</td><td>{item.status}</td><td>{fmtDateTime(item.created_at)}</td><td>{item.provider_reference ? "Yes" : "No"}</td></tr>)}
         </tbody></table></div>}
       {outbox.rows.map(a => <details key={a.id} className="mt-3 rounded border border-line p-3">
         <summary>Draft #{a.draft_id} · {a.snapshot.subject} · {a.status}</summary><ApprovalDetail approval={a}/>
       </details>)}
-      <div className="mt-3 flex gap-2">
+      {(page > 1 || outbox.more) && <div className="mt-3 flex gap-2">
         <button className="btn btn-line" disabled={busy || page === 1} onClick={() => void run(() => loadOutbox(page-1))}>Previous</button>
         <button className="btn btn-line" disabled={busy || !outbox.more} onClick={() => void run(() => loadOutbox(page+1))}>Next</button>
-      </div>
+      </div>}
     </Panel>}
   </section>;
 }
@@ -279,13 +279,13 @@ function ApprovalDetail({approval:a}:{approval:Approval}) {
     <p>{a.snapshot.subject}</p><pre className="whitespace-pre-wrap break-words">{a.snapshot.body_text}</pre>
     <p>Attachments {a.snapshot.attachments.length} · Revision {a.revision}</p>
     <AttachmentManifest files={a.snapshot.attachments}/>
-    {a.reviewed_by !== null && <p>Reviewed by Admin #{a.reviewed_by} · {a.reviewed_at}</p>}
+    {a.reviewed_by !== null && <p>Reviewed by Admin #{a.reviewed_by} · {fmtDateTime(a.reviewed_at)}</p>}
     {a.reason && <p>{a.reason}</p>}
-    {a.submitted_at && <p>Submitted {a.submitted_at} · {a.delivery?.status ?? "Delivery unconfirmed"}</p>}
-    {a.delivery && <p>Signed provider event {a.delivery.kind} · Received {a.delivery.created_at}</p>}
+    {a.submitted_at && <p>Submitted {fmtDateTime(a.submitted_at)} · {a.delivery?.status ?? "Delivery unconfirmed"}</p>}
+    {a.delivery && <p>Signed provider event {a.delivery.kind} · Received {fmtDateTime(a.delivery.created_at)}</p>}
     {a.provider_id && <p>Resend ID {a.provider_id}</p>}
     {a.error && <p role="alert">{a.error}</p>}
-    <ul>{a.audit.map(event => <li key={event.id}>{event.created_at} · Admin #{event.actor} · {event.action}</li>)}</ul>
+    <ul>{a.audit.map(event => <li key={event.id}>{fmtDateTime(event.created_at)} · Admin #{event.actor} · {event.action}</li>)}</ul>
   </div>;
 }
 

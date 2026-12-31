@@ -1,7 +1,7 @@
 # lib/trade (server-side console logic)
 
 > Database, sign-in, pricing, uploads, matching and email-file code for the console.
-> Last verified against code: 2026-12-29
+> Last verified against code: 2026-12-31
 
 ## What it does
 These files run only on the server (most start with `import "server-only"`). They open the shared SQLite file, check sign-in, price stock, read vendor Excel files, match buyers, and write offer emails as files.
@@ -24,6 +24,10 @@ These files run only on the server (most start with `import "server-only"`). The
 | `agents.ts` | Static demo cards for the ten agents (`AGENT_DEMOS`). Used for agents with no real dashboard. | none |
 | `backend-proxy.ts` | Shared code for every `app/api/console/<agent>/[...path]` proxy: sign-in and role check, path check, allow-listed headers, backend address and database-identity check | none (see `app/console/README.md`) |
 | `legacy-actions.ts` | Sends pricing and freight saves to the backend (`/api/v1/operations/legacy/<resource>`) with the session cookie and a database check. Used by the pricing page. | [pricing](context/pricing.md) |
+| `trail.ts` | Rules for the Back link: which page a record was opened from | [detail panel](../../components/context/detail-panel.md) |
+| `contact.ts` | Shows phone, email and website quotes cleanly. Display only | same |
+| `time.ts` | Shows every date and time in Pakistan time, on any server and in any browser. A saved time without a zone is UTC | none |
+| `webhook-forward.ts` | Passes a signed Resend call to the backend unchanged, with a size limit | [web-security.md](context/web-security.md) |
 
 ## Settings (env vars)
 `CONSOLE_ADMIN_PASSWORD`, `CONSOLE_SALES_PASSWORD`, `TRADE_DATA_DIR`, `TRADE_DEPLOYMENT_ID`, `MAIL_FROM`, `AGENTS_API_URL`, `BACKEND_URL_<SERVICE>`, `BACKEND_URL`. See `frontend/README.md`.
@@ -41,5 +45,5 @@ These files run only on the server (most start with `import "server-only"`). The
 - [context/uploads-catalog.md](context/uploads-catalog.md)
 
 ## Known gaps
-- No unit tests for `lib/trade` were found. Checks are done by the Playwright scripts in `scripts/`.
+- Only `navigation.ts`, `trail.ts`, `contact.ts`, `time.ts`, `webhook-forward.ts` and a few helpers have unit tests (`node --test scripts/*.test.mjs`). Checks are done by the Playwright scripts in `scripts/`.
 - Pricing policy (OQ-047), freight estimate (OQ-048) and volume (OQ-051) are undecided. See [context/pricing.md](context/pricing.md).

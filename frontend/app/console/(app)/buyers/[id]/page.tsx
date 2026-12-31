@@ -105,7 +105,7 @@ export default async function Buyer({ params, searchParams }: { params: Promise<
         <Panel className="min-w-0 overflow-x-auto">
           <h2 className="border-b border-line px-4 py-3 text-base font-medium">Quotation history</h2>
           <table className="w-full"><tbody>{profile.quotes.map((q) => <tr key={q.id}><Td>Sales record #{q.id}<span className="block text-[12px] text-stone">from shortlist #{q.shortlist_id}</span></Td><Td><StatusBadge status={q.status} /></Td><Td className="text-stone">{fmtDate(q.created_at)}</Td></tr>)}</tbody></table>
-          {!profile.quotes.length && <EmptyState title="No quotations" actions={<Link href="/console/admin/agents/buyer-discovery?tab=Export%20Quotations" className="btn">Open export quotations</Link>}>A quotation needs an approved, complete shortlist for this buyer.</EmptyState>}
+          {!profile.quotes.length && <EmptyState title="No quotations" actions={<Link href="/console/quotations" className="btn">Open export quotations</Link>}>A quotation needs an approved, complete shortlist for this buyer.</EmptyState>}
         </Panel>
         <Panel className="min-w-0 p-5">
           <h2 className="mb-3 text-base font-medium">About this buyer</h2>

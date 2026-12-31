@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from .api import admin, supplier_cost_reader, supplier_reviewer
 from .onboarding import identity
-from .portal import (LinkSupplier, RECORDS, invite_blockers, audit, decoded, eligible_stock, email_mode, history_rows, limit, link_supplier,
+from .portal import (LinkSupplier, RECORDS, STAGE, invite_blockers, audit, decoded, eligible_stock, email_mode, history_rows, limit, link_supplier,
                      onboarding_verified, ready, reviewer_record, REVIEW_KINDS, router, send_access, supplier_review_scope)
 from .storage import connection, now
 
@@ -57,11 +57,6 @@ def reviewers(conn):
 
 # ---------------------------------------------------------------- invitations
 
-STAGE = """CASE WHEN t.consumed_at IS NOT NULL THEN 'accepted' WHEN t.revoked_at IS NOT NULL THEN 'revoked'
-  WHEN t.expires_at<=:now THEN 'expired' WHEN t.status IN ('Queued','Link created') THEN 'pending'
-  WHEN t.status='Test accepted' THEN 'test only' WHEN t.status='Sent' THEN 'sent' WHEN t.status='Delivered' THEN 'delivered'
-  WHEN t.status IN ('Failed','Uncertain','Bounced','Complained','Delivery Failed') THEN 'failed'
-  WHEN t.status='Delivery Delayed' THEN 'delayed' ELSE lower(t.status) END"""
 STAGES = ['pending', 'test only', 'sent', 'delivered', 'delayed', 'failed', 'accepted', 'expired', 'revoked']
 
 
@@ -110,7 +105,7 @@ def eligible_invitations(actor=Depends(admin)):
             if vendor_id in suspended:
                 return 'Account suspended'
             if vendor_id in active:
-                return 'An invitation is already active. Resend or revoke it from the Invitations list.'
+                return 'An invitation is already active. Send it again or revoke it in the invitation history.'
             return None
 
         items, linked = [], set()
@@ -118,6 +113,8 @@ def eligible_invitations(actor=Depends(admin)):
           SELECT a.id,a.company,a.email,a.status,a.created_at,l.vendor_id FROM supplier_applications a
           LEFT JOIN supplier_application_links l ON l.application_id=a.id WHERE a.status='Approved' ORDER BY a.created_at DESC LIMIT 100
         """):
+            if row['vendor_id'] in linked:
+                continue  # inviting an existing supplier adds another approved application; the newest one is enough
             if row['vendor_id']:
                 linked.add(row['vendor_id'])
             items.append({'kind': 'application', 'application_id': row['id'], 'vendor_id': row['vendor_id'], 'company': row['company'],

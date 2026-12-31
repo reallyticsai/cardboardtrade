@@ -1,8 +1,9 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/trade/auth";
 import { agentById } from "@/lib/trade/agents";
 import AgentStatusPanel from "@/components/console/AgentStatusPanel";
+import BackLink from "@/components/console/BackLink";
+import { UnderPageHead } from "@/components/console/PageHead";
 import SupplierDiscovery from "@/components/console/SupplierDiscovery";
 import SupplierQualification from "@/components/console/SupplierQualification";
 import SupplierStockMonitor from "@/components/console/SupplierStockMonitor";
@@ -12,25 +13,21 @@ import BuyerRFQDashboard from "@/components/console/RFQReviewDashboard";
 import BuyerIntentDashboard from "@/components/console/BuyerIntentDashboard";
 import BuyerMatchDashboard from "@/components/console/BuyerMatchDashboard";
 import OperationsDashboard from "@/components/console/OperationsDashboard";
-import ExportQuotes from "@/components/console/ExportQuotes";
 
 export default async function AgentDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
-  if (id === "buyer-discovery" && tab === "Export Quotations") {
-    await requireUser("admin");
-    return <ExportQuotes />;
-  }
+  if (id === "buyer-discovery" && tab === "Export Quotations") redirect("/console/quotations"); // the old address
   const agent = agentById(id);
   if (!agent) notFound();
   const user = await requireUser(id === "buyer-matching" ? "buyerConversation" : agent.salesCanOpen ? "buyerWork" : "admin");
   const showResearch = user.role === "admin" && process.env.CARDBOARD_PROFILE?.trim().toLowerCase() !== "store";
-  const category = agent.group === "Buyer agents" ? "buyer" : agent.group === "Shared operations" ? "operations" : "supplier";
-  // These screens are also section tabs, so the way back to all agents matters less there.
+  const group = agent.group === "Buyer agents" ? { label: "Buyer agents", query: "?category=buyer" } : agent.group === "Shared operations" ? { label: "Operations agents", query: "?category=operations" } : { label: "Supplier agents", query: "" };
+  // These screens are tabs of another section, so a Back link would lead out of it.
   const sectionScreen = ["buyer-rfq", "buyer-matching", "buyer-intent", "supplier-catalog", "supplier-stock"].includes(id);
-  const back = user.role === "admin" ? <Link className={`inline-flex min-h-10 items-center text-stone hover:text-accent focus-visible:outline-2 focus-visible:outline-accent ${sectionScreen ? "mb-1 ml-auto flex w-fit text-xs" : "mb-4 text-sm"}`} href={`/console/admin/agents?category=${category}`}>← All agents</Link> : null;
+  const back = user.role === "admin" && !sectionScreen ? <BackLink href={`/console/admin/agents${group.query}`} label={group.label} /> : null;
   return <>
     {back}
-    {user.role === "admin" && <AgentStatusPanel key={agent.id} agent={agent} />}
+    <UnderPageHead below={user.role === "admin" && <AgentStatusPanel key={agent.id} agent={agent} />}>
     {id === "ops-pricing" ? <OperationsDashboard agent="pricing" />
       : id === "ops-compliance" ? <OperationsDashboard agent="compliance" />
       : id === "supplier-discovery" ? <SupplierDiscovery />
@@ -41,5 +38,6 @@ export default async function AgentDetail({ params, searchParams }: { params: Pr
       : id === "buyer-rfq" ? <BuyerRFQDashboard canEdit={user.role === "admin"} />
       : id === "buyer-intent" ? <BuyerIntentDashboard showResearch={user.role === "admin"} />
       : <BuyerMatchDashboard showResearch={showResearch} isAdmin={user.role === "admin"} />}
+    </UnderPageHead>
   </>;
 }

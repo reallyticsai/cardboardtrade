@@ -11,7 +11,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const user = await requireUser();
   const qa = path.basename(DATA_DIR).startsWith(".qa-");
   return (
-    <div className="flex min-h-dvh flex-col bg-bone text-ink lg:flex-row">
+    <div className="console flex min-h-dvh flex-col bg-bone text-ink lg:flex-row">
       <Sidebar user={user} />
       <main id="main" className="min-w-0 flex-1 px-4 py-6 sm:px-6 sm:py-7 lg:px-10">
         {qa && <aside aria-label="QA environment" className="mb-5 rounded-lg border border-line bg-paper p-4 text-sm">

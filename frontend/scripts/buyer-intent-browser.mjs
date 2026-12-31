@@ -8,14 +8,14 @@ const page=await context.newPage(),errors=[],checks=[];page.on('pageerror',e=>er
 await context.route('**/*',r=>['localhost','127.0.0.1'].includes(new URL(r.request().url()).hostname)?r.continue():r.abort());
 const tab=async name=>page.getByRole('tab',{name,exact:true}).click();
 const detail=()=>page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'QA Packaging Buyer',exact:true})});
-const close=async()=>page.getByRole('button',{name:'Close intent assessment'}).click();
+const close=async()=>page.getByRole('button',{name:'Close',exact:true}).click();
 async function analyze(type,id){
  await page.getByRole('button',{name:'Analyze Existing Enquiries',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Analyze authorized sources',exact:true});
  await dialog.getByLabel(new RegExp(type+' '+id)).check();
  await dialog.getByRole('button',{name:'Analyze selected sources'}).click();
  await expect.poll(async()=>{const r=await context.request.get(api+'/jobs');return (await r.json()).items.filter(j=>j.source_type===type&&j.source_id===id)[0]?.status;}).toBe('Completed');
- await page.getByRole('button',{name:'Refresh Buyer Intent'}).click();
+ await page.getByRole('button',{name:'More',exact:true}).click();await page.getByRole('menuitem',{name:'Refresh',exact:true}).click();
 }
 async function openFirst(id='QA-INTENT-E1',current=true){await tab('Buyer Signals');const row=page.getByRole('row').filter({hasText:id});if(current)await expect(row.getByText('Source changed',{exact:true})).toHaveCount(0);await row.getByRole('button',{name:'Inspect signal',exact:true}).click();await expect(detail()).toBeVisible();}
 try{
@@ -24,7 +24,7 @@ try{
  await analyze('enquiry','QA-INTENT-E1');await openFirst();
  await expect(detail().getByText(/^(1000|2500) boxes$/).first()).toBeVisible();
  await page.getByRole('button',{name:'Approve assessment',exact:true}).click();await expect(detail().getByRole('alert')).toContainText('reason');checks.push('server validation feedback');
- await page.getByLabel('Intent review reason').fill('QA evidence confirms explicit buyer request');
+ await page.getByLabel('Review / priority reason').fill('QA evidence confirms explicit buyer request');
  await page.getByLabel('Manual priority',{exact:true}).fill('85');await page.getByRole('button',{name:'Save priority override'}).click();
  await expect(detail().getByText('85/100',{exact:true})).toBeVisible();
  for(const [button,state] of [['Reject assessment','Rejected'],['Reopen assessment','Pending Review'],['Approve assessment','Approved']]){
@@ -42,10 +42,10 @@ try{
   await expect.poll(async()=>((await (await context.request.get(api+'/followups')).json()).items.find(r=>r.id===id).status)).toBe(state);
  }
  await page.screenshot({path:'../deliverables/buyer-agents/intent-qa-followups.png',fullPage:true});checks.push('followup review dismiss defer assign');
- await context.request.post('http://127.0.0.1:8029/qa/change');await page.getByRole('button',{name:'Refresh Buyer Intent'}).click();await openFirst('QA-INTENT-E1',false);await expect(detail().getByText('Source / policy changed',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Approve assessment',exact:true})).toBeDisabled();await close();
+ await context.request.post('http://127.0.0.1:8029/qa/change');await page.getByRole('button',{name:'More',exact:true}).click();await page.getByRole('menuitem',{name:'Refresh',exact:true}).click();await openFirst('QA-INTENT-E1',false);await expect(detail().getByText('Source / policy changed',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Approve assessment',exact:true})).toBeDisabled();await close();
  await analyze('enquiry','QA-INTENT-E1');await tab('Requirement Changes');await expect(page.getByText(/quantity · assessment/i).first()).toBeVisible();await page.screenshot({path:'../deliverables/buyer-agents/intent-qa-changes.png',fullPage:true});checks.push('source change stale guard immutable before-after');
  const rfq=(await (await context.request.get(api+'/sources')).json()).items.find(s=>s.source_type==='rfq');await analyze('rfq',rfq.source_id);await openFirst(rfq.source_id);
- await page.getByLabel('Intent review reason').fill('QA RFQ classification reviewed; missing requirements retained');await page.getByRole('button',{name:'Approve assessment',exact:true}).click();await expect(page.getByRole('button',{name:'Create RFQ clarification draft'})).toBeEnabled();
+ await page.getByLabel('Review / priority reason').fill('QA RFQ classification reviewed; missing requirements retained');await page.getByRole('button',{name:'Approve assessment',exact:true}).click();await expect(page.getByRole('button',{name:'Create RFQ clarification draft'})).toBeEnabled();
  await page.getByRole('button',{name:'Create RFQ clarification draft'}).click();await expect(page.getByRole('status')).toContainText('Clarification draft linked');await close();checks.push('existing RFQ clarification bridge draft only');
  await tab('Activity History');await expect(page.getByText('Intent Approved',{exact:true}).first()).toBeVisible();checks.push('durable audit history');
  await tab('Settings');await page.getByLabel('Analysis limit',{exact:true}).fill('8');await page.getByRole('button',{name:'Save Settings',exact:true}).click();await expect(page.getByRole('status')).toContainText('settings saved');await page.reload();await tab('Settings');await expect(page.getByLabel('Analysis limit',{exact:true})).toHaveValue('8');checks.push('settings save refresh persistence');

@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import AgentConnectionBadge from "./AgentConnectionBadge";
-import OrderCheck from "./OrderCheck";
 import { TabBar, useUrlTab } from "./Tabs";
-import { Pill } from "./ui";
+import { Pill, fmtDateTimeYear } from "./ui";
 import { StatusBadge } from "./workspace";
 
 /*
@@ -84,11 +83,11 @@ const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const num = (fd: FormData, k: string) => Number(str(fd, k));
 const opt = (fd: FormData, k: string) => (str(fd, k) === "" ? undefined : str(fd, k));
 const list = (v: string) => v.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
-const field = "field mt-1 !min-h-[36px] text-sm";
+const field = "field mt-1 text-sm";
 
 function Field({ name, label: text, type = "text", options, def, required = true, step, span, placeholder }: { name: string; label: string; type?: string; options?: readonly string[] | readonly [string, string][]; def?: string; required?: boolean; step?: string; span?: boolean; placeholder?: string }) {
   return (
-    <label className={`block text-[13px] ${span ? "sm:col-span-2" : ""}`}>{text}{!required && <span className="text-stone"> (optional)</span>}
+    <label className={`flex flex-col justify-end text-[13px] ${span ? "sm:col-span-2" : ""}`}><span>{text}{!required && <span className="text-stone"> (optional)</span>}</span>
       {options ? (
         <select name={name} defaultValue={def} required={required} className={field}>
           {required && !def && <option value="">Select…</option>}
@@ -144,11 +143,10 @@ function chargesFrom(fd: FormData, name: string) {
   return parsed;
 }
 
-/** `area` picks what one page shows. "all" is the combined workspace at the old address. */
-export default function ExportQuotes({ area = "all" }: { area?: "all" | "freight" | "quotations" }) {
+/** `area` picks what one page shows: Shipment freight or Quotations. */
+export default function ExportQuotes({ area }: { area: "freight" | "quotations" }) {
   const [urlTab, setUrlTab] = useUrlTab(freightKinds, "provider");
-  const [kind, setKind] = useState<Kind>(area === "freight" ? urlTab : area === "quotations" ? "sales" : "provider");
-  const [checking, setChecking] = useState(false);
+  const [kind, setKind] = useState<Kind>(area === "freight" ? urlTab : "sales");
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [loadFailure, setLoadFailure] = useState<Failure | null>(null);
   const [selected, setSelected] = useState<Entry>();
@@ -231,7 +229,7 @@ export default function ExportQuotes({ area = "all" }: { area?: "all" | "freight
       else setActionFailure(result.failure);
     } finally { setBusy(false); }
   }
-  const switchKind = (k: Kind) => { setChecking(false); if (k === kind) return; setKind(k); setSelected(undefined); setActionFailure(null); setDetailFailure(null); setReason(""); setPrefill({}); if (area === "freight" && k !== "sales") setUrlTab(k); };
+  const switchKind = (k: Kind) => { if (k === kind) return; setKind(k); setSelected(undefined); setActionFailure(null); setDetailFailure(null); setReason(""); setPrefill({}); if (area === "freight" && k !== "sales") setUrlTab(k); };
 
   const providerOptions = lookups.providers.map((p) => [String(p.id), `#${p.id} ${label(p)} · ${p.status}`] as [string, string]);
   const freightOptions = lookups.freight.map((f) => [String(f.id), `#${f.id} ${label(f)} → ${String((f.payload.shipment as Record<string, unknown>)?.delivery_location ?? "")} · ${f.rate_status ?? f.status}`] as [string, string]);
@@ -252,9 +250,8 @@ export default function ExportQuotes({ area = "all" }: { area?: "all" | "freight
     ? `${policy.small_band[0]}–${policy.small_band[1]}% for orders costing less than ${pkr(policy.small_order_cost_pkr)}, ${policy.band_in_use[0]}–${policy.band_in_use[1]}% for larger ones, and at least ${pkr(policy.minimum_profit_pkr)} profit per order`
     : `band ${policy?.band_in_use[0]}–${policy?.band_in_use[1]}%`;
 
-  return <section className={area === "all" ? "space-y-4 rounded-xl border border-line bg-paper p-4 sm:p-5" : "space-y-4"} data-testid="export-quotes">
+  return <section className="space-y-4" data-testid="export-quotes">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      {area === "all" && <h2 className="text-xl font-semibold">Freight Intelligence & Export Quotations</h2>}
       <AgentConnectionBadge endpoint="/api/console/export-quotes/summary" />
       {area === "quotations" && <Link href="/console/freight/shipments" className="text-sm underline">Providers and freight rates are in Shipment freight</Link>}
     </div>
@@ -266,11 +263,7 @@ export default function ExportQuotes({ area = "all" }: { area?: "all" | "freight
     </p>}
     {area === "freight" && <TabBar label="Shipment freight sections" tabs={freightKinds} active={kind as typeof freightKinds[number]} onChange={switchKind} panelId="eq-panel" idPrefix="eq-tab"
       names={{ provider: sections.provider.label, request: sections.request.label, freight: sections.freight.label }} />}
-    {area === "all" && <div className="flex flex-wrap gap-2" role="group" aria-label="Export quotation sections">
-      <button type="button" aria-pressed={checking} className={checking ? "btn btn-ink" : "btn btn-line"} onClick={() => setChecking(true)}>Order check</button>
-      {(Object.keys(sections) as Kind[]).map((key) => <button key={key} type="button" aria-pressed={!checking && key === kind} className={!checking && key === kind ? "btn btn-ink" : "btn btn-line"} onClick={() => switchKind(key)}>{sections[key].label}</button>)}
-    </div>}
-    {checking ? <OrderCheck /> : <div className="space-y-4" {...(area === "freight" && { id: "eq-panel", role: "tabpanel", "aria-labelledby": `eq-tab-${freightKinds.indexOf(kind as typeof freightKinds[number])}` })}>
+    <div className="space-y-4" {...(area === "freight" && { id: "eq-panel", role: "tabpanel", "aria-labelledby": `eq-tab-${freightKinds.indexOf(kind as typeof freightKinds[number])}` })}>
     <p className="text-sm text-stone">{section.hint}</p>
     {actionFailure && <ErrorBox what="That action did not go through" failure={actionFailure} />}
 
@@ -407,10 +400,10 @@ export default function ExportQuotes({ area = "all" }: { area?: "all" | "freight
             {approveBlocked && <p className="text-[12px] text-stone">Approve is off while blockers exist. You can still reject with a reason.</p>}
           </div>}
           <div><p className="text-sm font-medium">Audit history</p>
-            {selected.history?.length ? <ul className="mt-1 space-y-1 text-xs text-stone" data-testid="eq-history">{selected.history.map((e) => <li key={e.id}>{e.created_at} · <span className="text-ink">{e.action}</span> · {e.reason}</li>)}</ul> : <p className="text-xs text-stone">No history loaded.</p>}</div>
+            {selected.history?.length ? <ul className="mt-1 space-y-1 text-xs text-stone" data-testid="eq-history">{selected.history.map((e) => <li key={e.id}>{fmtDateTimeYear(e.created_at)} · <span className="text-ink">{e.action}</span> · {e.reason}</li>)}</ul> : <p className="text-xs text-stone">No history loaded.</p>}</div>
         </div>}
       </div>
     </div>
-    </div>}
+    </div>
   </section>;
 }

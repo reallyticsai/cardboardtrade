@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import asyncio
 from pathlib import Path
@@ -91,6 +92,40 @@ def _summary(row):
     return result
 
 
+def _channels(conn, cfg):
+    """Supplier invitation email and stock email have their own switches, so each gets its own status."""
+    from agents.supplier_discovery.portal import STAGE, email_mode  # that module imports the mail code of this one
+    paused = os.getenv("CARDBOARD_RECOVERY_MODE") == "1"
+
+    def channel(mode, missing, test_note, live_note):
+        if mode in ("mock", "test"):
+            state, note = "Test mode", test_note
+        elif mode != "resend" or paused:
+            state, note = "Off", "The server is in recovery mode." if paused else "No emails of this kind can be sent."
+        elif missing:
+            state, note = "Not ready", "Set to live, but not complete: " + "; ".join(missing) + "."
+        else:
+            state, note = "Live", live_note
+        return {"state": state, "note": note, "last_at": None, "last_result": None}
+
+    invitation = channel(email_mode(), mail.supplier_access_blockers(), "No real invitation email is sent.",
+                         "One click in Supplier access sends a real email.")
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='supplier_access_tokens'").fetchone():
+        row = conn.execute(f"""SELECT t.created_at,{STAGE} state FROM supplier_access_tokens t
+          WHERE t.purpose='invite' AND t.status!='Link created' ORDER BY t.created_at DESC LIMIT 1""", {"now": now()}).fetchone()
+        if row:
+            invitation.update(last_at=row["created_at"], last_result=row["state"])
+    stock = channel(cfg["mode"], [] if cfg["live_ready"] else mail.stock_blockers(), "No real stock email is sent.",
+                    "Real emails can go out. Each one still needs approval and SEND LIVE.")
+    row = conn.execute("""SELECT at,status FROM (
+        SELECT sent_at at,status FROM stock_messages WHERE direction='outgoing' AND sent_at IS NOT NULL
+        UNION ALL SELECT s.submitted_at,a.status FROM email_send_attempts s JOIN email_approvals a ON a.id=s.approval_id)
+        ORDER BY at DESC LIMIT 1""").fetchone()
+    if row:
+        stock.update(last_at=row["at"], last_result=row["status"].lower())
+    return {"invitation": invitation, "stock": stock}
+
+
 @router.get("/overview")
 def overview():
     with connection() as conn:
@@ -122,8 +157,10 @@ def overview():
           WHERE lower(action) LIKE '%failed%' OR lower(detail) LIKE '%error%' ORDER BY id DESC LIMIT 1""").fetchone()
         activity = [dict(row) for row in conn.execute("""SELECT id,actor,action,message_id,detail,created_at
           FROM stock_audit ORDER BY id DESC LIMIT 30""")]
-    cfg = mail.config()
+        cfg = mail.config()
+        channels = _channels(conn, cfg)
     return {
+        "channels": channels,
         "counts": {
             "incoming": counts["incoming"], "unread": counts["unread"],
             "outgoing": counts["stock_outgoing"] + approvals["accepted"],

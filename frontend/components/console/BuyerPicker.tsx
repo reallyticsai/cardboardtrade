@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
+import { fmtDate } from "@/lib/trade/time";
 
 type Sig = { label: string; points: number; tone: "good" | "info" | "warn" };
 export type Row = { buyerId: number; company: string; country: string; score: number; choice: string; signals: Sig[]; port: string | null; transit: number | null; lots: number; pcs: number; lines: string[]; am: string | null; contact: { name: string; email: string; bounce: string } | null; excluded: string | null; lastSent: string | null; included: boolean };
@@ -52,7 +53,7 @@ export default function BuyerPicker({ rows, action, sendoutId }: { rows: Row[]; 
                 <td className="border-b border-line/70 px-3 py-2.5"><input type="checkbox" checked={inc.has(r.buyerId)} onChange={() => toggle(r.buyerId)} onClick={(e) => e.stopPropagation()} className="size-4 accent-accent" aria-label={`Include ${r.company}, buyer ${r.buyerId}`} /></td>
                 <td className="border-b border-line/70 px-3 font-medium tabular-nums">{r.score}</td>
                 <td className="border-b border-line/70 px-3"><span className="font-medium">{r.company}</span><span className="block text-[12px] text-stone">{r.lines.join(", ")}</span></td>
-                <td className="whitespace-nowrap border-b border-line/70 px-3 text-stone">{r.lastSent ? r.lastSent.slice(0, 10) : "—"}</td>
+                <td className="whitespace-nowrap border-b border-line/70 px-3 text-stone">{fmtDate(r.lastSent)}</td>
                 <td className="border-b border-line/70 px-3">{r.choice === "mixed" ? "Mixed" : r.choice}</td>
                 <td className="border-b border-line/70 px-3"><div className="flex max-w-[22rem] flex-wrap gap-1">{r.signals.filter((s) => !/·/.test(s.label)).map((s) => <span key={s.label} className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] ${tone[s.tone]}`}>{s.label}</span>)}</div></td>
                 <td className="whitespace-nowrap border-b border-line/70 px-3">{r.port ? `${r.port.split(",")[0]} · ${r.transit}d` : "No lane"}</td>

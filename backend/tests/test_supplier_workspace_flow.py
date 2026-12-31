@@ -1,8 +1,12 @@
 """Admin workspace endpoints for the supplier pages: enquiries, invitations, verification, inventory, directory."""
+import base64
 import datetime as dt
+import hashlib
+import hmac
 import json
 import re
 import sqlite3
+import time
 from contextlib import closing
 
 import httpx
@@ -201,8 +205,134 @@ def test_live_invitation_needs_confirmation(tmp_path, monkeypatch):
 
 def test_refused_by_resend_is_shown_as_failed(tmp_path, monkeypatch):
     send, states, calls, first = live_invite(tmp_path, monkeypatch, status=403)
-    assert send().status_code == 503 and len(calls) == 1
-    assert sorted(states().values()) == ['failed', 'revoked']
+    refused = send()
+    assert refused.status_code == 503 and len(calls) == 1
+    assert 'refused the sender domain' in refused.json()['detail'] and 'fixture-key' not in refused.text and 'token=' not in refused.text
+    # The link the supplier already has keeps working when the new email was refused.
+    assert states().pop(first) == 'test only' and sorted(states().values()) == ['failed', 'test only']
+
+
+def test_uncertain_send_can_be_repeated_and_leaves_one_link(tmp_path, monkeypatch):
+    send, states, calls, first = live_invite(tmp_path, monkeypatch, status=500)
+    unsure = send()
+    assert unsure.status_code == 503 and 'code 500' in unsure.json()['detail']
+    assert states()[first] == 'test only'
+    original = portal.deliver
+    monkeypatch.setattr(portal, 'deliver', lambda payload, identifier, authorization: {'id': 'fixture-' + identifier, 'status': 'Sent'})
+    again = send()
+    assert again.status_code == 200, again.text
+    assert sorted(states().values()) == ['revoked', 'revoked', 'sent'] and states()[again.json()['id']] == 'sent'
+    assert original is not portal.deliver and len(calls) == 1
+
+
+def test_double_click_is_refused_while_an_invitation_is_being_sent(tmp_path, monkeypatch):
+    send, states, calls, first = live_invite(tmp_path, monkeypatch)
+    inner = []
+
+    def slow(payload, identifier, authorization):
+        inner.append(send())  # a second click while the first email is on its way
+        return {'id': 'fixture-' + identifier, 'status': 'Sent'}
+    monkeypatch.setattr(portal, 'deliver', slow)
+    assert send().status_code == 200
+    assert len(inner) == 1 and inner[0].status_code == 409 and 'being sent right now' in inner[0].json()['detail']
+    assert sorted(states().values()) == ['revoked', 'sent']
+    # A send that was interrupted long ago does not block the supplier for ever.
+    with closing(sqlite3.connect(tmp_path / 'trade.db')) as conn, conn:
+        conn.execute("UPDATE supplier_access_tokens SET status='Queued',created_at='2026-01-01T00:00:00.000Z' WHERE status='Sent'")
+    monkeypatch.setattr(portal, 'deliver', lambda payload, identifier, authorization: {'id': 'later-' + identifier, 'status': 'Sent'})
+    assert send().status_code == 200
+
+
+def test_signed_resend_event_marks_the_invitation_delivered(tmp_path, monkeypatch):
+    """Resend -> website -> this route. Only an event with the right signature may change what the console shows."""
+    from agents.supplier_stock_monitor import api
+    send, states, _, _ = live_invite(tmp_path, monkeypatch)
+    sent = send().json()['id']
+    with closing(sqlite3.connect(tmp_path / 'trade.db')) as conn, conn:
+        conn.executescript("""CREATE TABLE stock_delivery_events(id TEXT PRIMARY KEY,provider_id TEXT,kind TEXT,created_at TEXT,payload_hash TEXT);
+          CREATE TABLE stock_messages(id INTEGER PRIMARY KEY,provider_id TEXT,direction TEXT)""")
+    app = FastAPI()
+    app.include_router(api.webhooks)
+    public, url = TestClient(app), '/api/v1/stock-hooks/resend'
+    key = b'fixture-webhook-key'
+    raw = json.dumps({'type': 'email.delivered', 'data': {'email_id': 'fixture-id'}}).encode()
+
+    def headers(key=key, age=0, event='event-1'):
+        stamp = str(int(time.time()) - age)
+        value = hmac.new(key, f'{event}.{stamp}.'.encode() + raw, hashlib.sha256).digest()
+        return {'svix-id': event, 'svix-timestamp': stamp, 'svix-signature': 'v1,' + base64.b64encode(value).decode()}
+    monkeypatch.delenv('STOCK_WEBHOOK_SECRET', raising=False)
+    assert public.post(url, content=raw, headers=headers()).status_code == 503  # no secret on the server yet
+    monkeypatch.setenv('STOCK_WEBHOOK_SECRET', 'whsec_' + base64.b64encode(key).decode())
+    for body, signed in ((raw, headers(b'another-key')), (raw + b' ', headers()), (raw, headers(age=600)), (raw, {})):
+        assert public.post(url, content=body, headers=signed).status_code == 401
+    assert states()[sent] == 'sent'
+    assert public.post(url, content=raw, headers=headers()).json() == {'ok': True}
+    assert states()[sent] == 'delivered'
+    assert public.post(url, content=raw, headers=headers()).json() == {'duplicate': True}
+
+
+def test_each_supplier_is_listed_once_with_its_last_invitation(tmp_path, monkeypatch):
+    app, path = build(tmp_path, monkeypatch)
+    admin, url = TestClient(app, cookies={'cp_session': 'admin'}), f'{BASE}/admin/managed-suppliers'
+    form = {'company': 'Existing Supplier', 'email': 'existing@example.test', 'city': 'Lahore', 'address': 'Industrial Estate',
+            'evidence': 'Visited the facility', 'vendor_id': 1}
+    for _ in range(2):  # inviting an existing supplier again adds a second approved application
+        assert admin.post(url, json=form).status_code == 201
+
+    def account():
+        rows = admin.get(url).json()['items']
+        assert [row['id'] for row in rows] == [1]
+        return rows[0]
+
+    def ready():
+        return [item['vendor_id'] for item in admin.get(f'{BASE}/admin/invitations/eligible').json()['items'] if not item['blocker']]
+    assert account()['invitation_state'] is None and account()['invitation_at'] is None and account()['blocker'] is None
+    assert ready() == [1]
+    for _ in range(2):
+        assert admin.post(f'{BASE}/admin/vendors/1/invite', json={'resend': True}).status_code == 200
+    row = account()
+    assert row['invitation_state'] == 'test only' and row['invitation_at'] and ready() == []
+    admin.post(f'{BASE}/admin/vendors/1/invitations/{row["invitation_id"]}/revoke')
+    assert account()['invitation_state'] == 'revoked' and ready() == [1]
+    with closing(sqlite3.connect(path)) as conn, conn:  # no approval any more: the page must not offer an invitation
+        conn.execute("UPDATE vendors SET status='onboarding'")
+        conn.execute("UPDATE supplier_applications SET status='Rejected'")
+    assert 'approved by an admin' in account()['blocker'] and ready() == []
+
+
+def test_existing_supplier_and_lead_are_invited_without_a_second_record(tmp_path, monkeypatch):
+    app, path = build(tmp_path, monkeypatch)
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute("INSERT INTO users VALUES(3,'Manager','manager@example.test','supplier_manager',1)")
+        conn.execute("INSERT INTO sessions VALUES(?,3,'2099-01-01')", (portal.digest('manager'),))
+        conn.execute("UPDATE vendors SET phone='042-1',website='https://existing.test',am_user_id=2 WHERE id=1")
+        conn.execute("INSERT INTO discovery_leads VALUES(7,'Lead Ltd','lead@example.test',NULL,'Pakistan','web','2026-01-01')")
+        conn.execute("INSERT INTO discovery_leads VALUES(8,'Far Ltd','far@example.test',NULL,'India','web','2026-01-01')")
+    admin = TestClient(app, cookies={'cp_session': 'admin'})
+    manager = TestClient(app, cookies={'cp_session': 'manager'})
+    url = f'{BASE}/admin/managed-suppliers'
+
+    def form(company, email, **extra):
+        return {'company': company, 'email': email, 'city': 'Karachi', 'address': 'Industrial Estate', 'evidence': 'Visited the facility', **extra}
+    clash = admin.post(url, json=form('Existing Supplier', 'existing@example.test'))
+    assert clash.status_code == 409 and clash.json()['detail']['vendor_ids'] == [1]
+    for extra in ({'vendor_id': 1}, {'lead_id': 7}):
+        assert manager.post(url, json=form('Existing Supplier', 'existing@example.test', **extra)).status_code == 403
+    done = admin.post(url, json=form('Existing Supplier', 'existing@example.test', vendor_id=1, lines=['Cartons']))
+    assert done.status_code == 201 and done.json()['vendor_id'] == 1, done.text
+    lead = admin.post(url, json=form('Lead Ltd', 'lead@example.test', lead_id=7, phone='0300 1234567', type='mill'))
+    assert lead.status_code == 201, lead.text
+    assert admin.post(url, json=form('Far Ltd', 'far@example.test', lead_id=8)).status_code == 409
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute('SELECT phone,website,am_user_id,city,product_lines FROM vendors WHERE id=1').fetchone() == (
+            '042-1', 'https://existing.test', 2, 'Karachi', '["Cartons"]')
+        assert conn.execute('SELECT linked_vendor_id FROM discovery_leads ORDER BY id').fetchall() == [(lead.json()['vendor_id'],), (None,)]
+        assert conn.execute('SELECT phone,business_type,am_user_id FROM vendors WHERE id=?', (lead.json()['vendor_id'],)).fetchone() == ('0300 1234567', 'mill', 1)
+        assert conn.execute('SELECT count(*) FROM vendors').fetchone() == (2,)
+        assert conn.execute("SELECT count(*) FROM supplier_applications WHERE company='Far Ltd'").fetchone() == (0,)
+    for vendor in (1, lead.json()['vendor_id']):
+        assert admin.post(f'{BASE}/admin/vendors/{vendor}/invite', json={'resend': True}).status_code == 200
 
 
 def test_creating_a_supplier_then_emailing_works_and_a_link_can_replace_a_failed_email(tmp_path, monkeypatch):

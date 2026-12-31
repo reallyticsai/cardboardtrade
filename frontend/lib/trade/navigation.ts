@@ -8,10 +8,10 @@ import type { ConsoleRole } from "./roles";
 export type SectionId = "dashboard" | "suppliers" | "buyers" | "inventory" | "freight" | "finance" | "ai" | "users";
 export type NavTab = {
   id: string; label: string; href: string; roles: readonly ConsoleRole[];
-  /** Other addresses that belong to this tab, for example a detail page or an old address. A query must match too. */
-  also?: readonly string[];
   /** Only this exact address, not the pages below it. */
   exact?: boolean;
+  /** Pages with another address that belong to this tab. */
+  owns?: readonly string[];
 };
 export type NavSection = { id: SectionId; label: string; tabs: readonly NavTab[] };
 
@@ -31,9 +31,8 @@ export const SECTIONS: readonly NavSection[] = [
   { id: "suppliers", label: "Suppliers", tabs: [
     { id: "directory", label: "Directory", href: "/console/vendors", roles: SALES },
     { id: "enquiries", label: "Enquiries", href: "/console/supplier-enquiries", roles: ADMIN },
-    { id: "invitations", label: "Invitations", href: "/console/supplier-invitations", roles: ADMIN },
     { id: "verification", label: "Verification", href: "/console/verification", roles: REVIEW },
-    { id: "access", label: "Supplier access", href: "/console/verification/suppliers", roles: REVIEW },
+    { id: "access", label: "Supplier access", href: "/console/verification/suppliers", roles: REVIEW, owns: ["/console/supplier-invitations", "/console/vendors/onboarding"] },
   ] },
   { id: "buyers", label: "Buyers", tabs: [
     { id: "directory", label: "Directory", href: "/console/buyers", roles: SALES },
@@ -62,11 +61,13 @@ export const SECTIONS: readonly NavSection[] = [
     { id: "margins", label: "Product margins", href: "/console/product-margins", roles: REVIEW },
   ] },
   { id: "finance", label: "Invoices & Payments", tabs: [
-    { id: "quotations", label: "Quotations", href: "/console/quotations", roles: ADMIN, also: [`${agent("buyer-discovery")}?tab=Export Quotations`] },
+    { id: "quotations", label: "Quotations", href: "/console/quotations", roles: ADMIN },
     { id: "invoices", label: "Invoices & payments", href: "/console/finance", roles: COSTS },
   ] },
   { id: "ai", label: "AI Control Center", tabs: [
-    { id: "agents", label: "Agents", href: "/console/admin/agents", roles: ADMIN },
+    { id: "supplier", label: "Supplier", href: "/console/admin/agents", roles: ADMIN },
+    { id: "buyer", label: "Buyer", href: "/console/admin/agents?category=buyer", roles: ADMIN, owns: [agent("buyer-discovery")] },
+    { id: "operations", label: "Operations", href: "/console/admin/agents?category=operations", roles: ADMIN, owns: [agent("ops-pricing"), agent("ops-compliance")] },
     { id: "email", label: "Email Operations", href: "/console/admin/email-operations", roles: ADMIN },
   ] },
   { id: "users", label: "Users & Roles", tabs: [
@@ -94,8 +95,12 @@ export function sectionsFor(role: ConsoleRole) {
 export function locate(role: ConsoleRole, path: string, params: Params) {
   let best: { section: ReturnType<typeof sectionsFor>[number]; tab: NavTab } | null = null, top = 0;
   for (const section of sectionsFor(role)) for (const tab of section.tabs) {
-    const score = Math.max(fit(tab.href, path, params, tab.exact), ...(tab.also ?? []).map((x) => fit(x, path, params)));
+    const score = Math.max(fit(tab.href, path, params, tab.exact), ...(tab.owns ?? []).map((address) => fit(address, path, params)));
     if (score > top) { top = score; best = { section, tab }; }
   }
   return best;
 }
+
+const TAB_PAGES = new Set(SECTIONS.flatMap((section) => section.tabs.map((tab) => tab.href.split("?")[0])));
+/** True for a page that is a tab itself, false for a record or another page below it. */
+export const isTabPage = (path: string) => TAB_PAGES.has(path);

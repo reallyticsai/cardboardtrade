@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Panel, Pill, statusTone } from "./ui";
 import RetryButton from "./RetryButton";
+import ResetFilters from "./ResetFilters";
+import BackLink from "./BackLink";
 
 /*
  * Shared building blocks for console workspaces (added 2026-12-01).
@@ -77,19 +79,22 @@ export function SummaryStrip({ items }: { items: { label: string; value: number 
   );
 }
 
-/** GET filter form. Fields keep their values from the URL. */
+/** GET filter form. Fields keep their values from the URL. The buttons are always at the right end; Reset shows only when a filter is on. */
 export function FilterBar({ children, resetHref }: { children: React.ReactNode; resetHref: string }) {
   return (
     <form className="mb-4 flex flex-wrap items-end gap-3 rounded-[8px] border border-line bg-paper px-4 py-3" role="search">
       {children}
-      <button className="btn btn-ink" type="submit">Apply</button>
-      <Link href={resetHref} className="btn" prefetch={false}>Reset</Link>
+      <FilterActions resetHref={resetHref} />
     </form>
   );
 }
 
 export function FilterField({ label, children }: { label: string; children: React.ReactNode }) {
-  return <label className="grid gap-1 text-[12px] text-stone">{label}{children}</label>;
+  return <label className="grid min-w-0 max-w-60 flex-1 basis-32 gap-1 text-[12px] text-stone first:has-[input]:max-w-80 first:has-[input]:basis-56 [&>:is(input,select)]:!w-full">{label}{children}</label>;
+}
+
+export function FilterActions({ resetHref, submit = "Apply" }: { resetHref: string; submit?: string }) {
+  return <div className="ml-auto flex gap-2"><ResetFilters href={resetHref} /><button className="btn btn-ink" type="submit">{submit}</button></div>;
 }
 
 export const inputClass = "rounded border border-line bg-white px-3 py-2 text-[13.5px] text-ink";
@@ -113,12 +118,10 @@ export function Pagination({ page, more, total, pageSize, params }: { page: numb
   );
 }
 
+/** Back link of a record page. The last item with an address is where it goes when the page was opened directly. */
 export function Breadcrumbs({ items }: { items: { label: string; href?: string }[] }) {
-  return (
-    <nav aria-label="Breadcrumb" className="mb-2 text-[12px] text-stone">
-      {items.map((item, i) => <span key={item.label}>{i > 0 && <span className="mx-1.5">/</span>}{item.href ? <Link href={item.href} className="hover:text-ink">{item.label}</Link> : <span className="text-ink">{item.label}</span>}</span>)}
-    </nav>
-  );
+  const parent = items.findLast((item) => item.href);
+  return parent?.href ? <BackLink href={parent.href} label={parent.label} /> : null;
 }
 
 /** One message above a page or form: saved, failed, or a note. */

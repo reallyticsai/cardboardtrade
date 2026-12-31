@@ -1,3 +1,4 @@
+import MoreMenu from "@/components/console/MoreMenu";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/trade/auth";
@@ -54,7 +55,7 @@ export default async function Buyers({ searchParams }: { searchParams: Promise<P
   const head = (label: string, key: string) => <Th><Link href={sortHref(key)} className="hover:underline" prefetch={false}>{label}{sort === key ? (dir === 1 ? " ↑" : " ↓") : ""}</Link></Th>;
   return (
     <>
-      <PageHead title="Buyers" sub="Buyer companies and their market eligibility.">{user.role === "admin" && <><Link href="/console/admin/agents/buyer-discovery" className="btn btn-line !h-10">Find buyers</Link><Link href="?add=1" className="btn btn-ink !h-10">Add buyer</Link></>}</PageHead>
+      <PageHead title="Buyers" sub="Buyer companies and their market eligibility.">{user.role === "admin" && <>{!f.add && <Link href="?add=1" className="btn btn-ink">Add buyer</Link>}<MoreMenu items={[{ label: "Find buyers with AI", href: "/console/admin/agents/buyer-discovery" }]} /></>}</PageHead>
       {f.saveError && <Notice tone="bad">{readNotice(f.saveError)}</Notice>}{f.saved && <Notice tone="good">Record added.</Notice>}
       <SummaryStrip items={[
         { label: "Buyers", value: all.length },
@@ -108,7 +109,7 @@ export default async function Buyers({ searchParams }: { searchParams: Promise<P
               <Td className="whitespace-nowrap text-stone">{r.last_activity ? fmtDate(r.last_activity) : "—"}</Td>
             </tr>))}</tbody>
         </table>
-        {!view.length && <EmptyState title={all.length ? "No buyers match these filters" : "No buyers yet"} actions={all.length ? <Link href="/console/buyers" className="btn">Reset filters</Link> : user.role === "admin" ? <Link href="?add=1" className="btn btn-ink">Add a buyer</Link> : undefined}>{all.length ? "Change or reset the filters." : "Add a buyer company, or approve a lead in Buyer Discovery."}</EmptyState>}
+        {!view.length && <EmptyState title={all.length ? "No buyers match these filters" : "No buyers yet"} actions={all.length ? <Link href="/console/buyers" className="btn">Reset filters</Link> : undefined}>{all.length ? "Change or reset the filters." : "Add a buyer company, or approve a lead in Buyer Discovery."}</EmptyState>}
       </Panel>
       <Pagination page={page} total={total} pageSize={PAGE} params={keep} />
     </>

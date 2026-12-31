@@ -1,12 +1,15 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PageHead, Pill, fmtDateTime } from "@/components/console/ui";
 import { Breadcrumbs, ErrorState } from "@/components/console/workspace";
-import { ApplicationStatus, Fact, Flash, Section, fieldClass, smallBtn } from "@/components/console/supplier-ui";
+import { ApplicationStatus, Fact, Section, fieldClass, smallBtn } from "@/components/console/supplier-ui";
 import { requireUser } from "@/lib/trade/auth";
 import { supplierOnboarding } from "@/lib/trade/supplier-onboarding";
 import { portal } from "@/lib/trade/supplier-portal";
-import { applicationsGet, attempt, cleanMessage, finish } from "@/lib/trade/supplier-workspace";
+import InviteNotice from "@/components/console/InviteNotice";
+import SubmitButton from "@/components/console/SubmitButton";
+import { inviteQuery, readInvite, sendInvitation, type InviteFlash } from "@/lib/trade/supplier-invites";
+import { applicationsGet, attempt, finish } from "@/lib/trade/supplier-workspace";
 
 export const metadata = { title: "Supplier application" };
 
@@ -24,6 +27,13 @@ async function decide(id: string, form: FormData) {
   if (!reason) finish(here(id), { ok: false, detail: "Enter a reason. It is kept in the history." }, "");
   const outcome = await attempt(supplierOnboarding(`/applications/${id}/review`, { action, reason }));
   finish(here(id), outcome, action === "Note" ? "Note added." : `Status changed to ${action}.`);
+}
+
+async function invite(id: string) {
+  "use server";
+  await requireUser("admin");
+  if (!validId(id)) notFound();
+  redirect(`${here(id)}?${inviteQuery(await sendInvitation({ application: id }), "", id)}`);
 }
 
 async function assign(id: string, form: FormData) {
@@ -61,11 +71,11 @@ type Detail = {
   reviewers: { id: number; name: string }[];
 };
 
-export default async function SupplierEnquiry({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; err?: string }> }) {
+export default async function SupplierEnquiry({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<InviteFlash & { again?: string }> }) {
   const me = await requireUser("admin");
   const { id } = await params;
   if (!validId(id)) notFound();
-  const { ok, err } = await searchParams;
+  const flash = await searchParams;
   const result = await applicationsGet<Detail>(`/applications/${id}`);
   if (!result.ok && result.status === 404) notFound();
   const crumbs = <Breadcrumbs items={[{ label: "Enquiries", href: "/console/supplier-enquiries" }, { label: id.slice(0, 8) }]} />;
@@ -80,7 +90,7 @@ export default async function SupplierEnquiry({ params, searchParams }: { params
       <ApplicationStatus status={a.status} />
       {a.duplicate_of && <Pill tone="warn">Possible duplicate</Pill>}
     </PageHead>
-    <Flash ok={ok ? cleanMessage(ok, "Saved.") : undefined} err={err ? cleanMessage(err) : undefined} />
+    <InviteNotice result={readInvite(flash)} again={flash.again ? invite.bind(null, a.id) : undefined} />
 
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
       <div className="grid min-w-0 grid-cols-1 content-start gap-4">
@@ -130,10 +140,10 @@ export default async function SupplierEnquiry({ params, searchParams }: { params
             linked_vendor ? <div className="grid gap-2 text-sm">
               <p>Linked to <Link className="underline" href={`/console/vendors/${linked_vendor.id}`}>{linked_vendor.name}</Link>.</p>
               {invitation ? <p>Latest invitation: <b>{invitation.consumed_at ? "accepted" : invitation.revoked_at ? "revoked" : inviteLive ? "active" : "expired"}</b>. <Link className="underline" href={`/console/supplier-invitations/${invitation.id}`}>View delivery history</Link></p> : <p className="text-stone">No invitation has been created yet.</p>}
-              {!invitation?.consumed_at && <Link className="btn btn-ink !h-9 !px-3 text-sm justify-self-start" href={`/console/supplier-invitations/new?application=${a.id}`}>{inviteLive ? "Resend invitation" : "Invite supplier"}</Link>}
+              {!invitation?.consumed_at && <form action={invite.bind(null, a.id)}><SubmitButton className="btn btn-ink">{inviteLive ? "Send again" : "Invite supplier"}</SubmitButton></form>}
             </div> : <div className="grid gap-2 text-sm">
-              <p>This application is approved. Preview the invitation, then send it. A supplier account is opened when you send.</p>
-              <Link className="btn btn-ink !h-9 !px-3 text-sm justify-self-start" href={`/console/supplier-invitations/new?application=${a.id}`}>Invite supplier</Link>
+              <p>This application is approved. The invitation opens a supplier account and emails a one-time link to {a.email}.</p>
+              <form action={invite.bind(null, a.id)}><SubmitButton className="btn btn-ink">Invite supplier</SubmitButton></form>
             </div>
           ) : a.status === "Rejected" ? <p className="text-sm text-stone">Rejected. Record a new decision below if this needs to be reopened.</p>
             : <p className="text-sm text-stone">Approve the application to make this supplier eligible for an invitation.</p>}
@@ -145,7 +155,7 @@ export default async function SupplierEnquiry({ params, searchParams }: { params
             <select name="user" defaultValue={a.assigned_to ?? ""} className={`${fieldClass} !w-auto min-w-40 flex-1`} aria-label="Reviewer">
               <option value="">Unassigned</option>{reviewers.map((r) => <option key={r.id} value={r.id}>{r.name}{r.id === me.id ? " (you)" : ""}</option>)}
             </select>
-            <button className={smallBtn}>Save reviewer</button>
+            <button className="btn">Save reviewer</button>
           </form>
         </Section>
 
@@ -176,7 +186,7 @@ export default async function SupplierEnquiry({ params, searchParams }: { params
         <Section title="Link to an existing supplier" note="Use this when the duplicate check missed a match.">
           <form action={linkExisting.bind(null, a.id)} className="flex flex-wrap gap-2">
             <input name="vendor" inputMode="numeric" pattern="[0-9]+" placeholder="Supplier ID" aria-label="Supplier ID" className={`${fieldClass} !w-32`} />
-            <button className={smallBtn}>Link</button>
+            <button className="btn">Link</button>
           </form>
         </Section>
       </div>

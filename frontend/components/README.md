@@ -1,7 +1,7 @@
 # Components
 
 > Marketing site components, console components and shared UI.
-> Last verified against code: 2026-12-29
+> Last verified against code: 2026-12-31
 
 ## Marketing components (`components/`)
 These build the public page `app/page.tsx` in this order: `Header`, `Hero`, `ProductMarquee`, `ModernTouch`, `Comparison`, `BuyerSeller`, `Products`, `SmartMatching`, `ExportMap`, `Faq`, `ContactForm`, `Footer`.
@@ -35,12 +35,16 @@ The old, unused `BuyerDiscovery.tsx` and `BuyerRFQDashboard.tsx` were deleted on
 ## Shared console UI
 | File | What it does |
 |---|---|
-| `ui.tsx` | Shared bits: `PageHead`, `Panel` (it is `relative`, so hidden labels stay inside a scrolling table), `Pill`, `statusTone`, `Stat`, `Th`, `Td`, and format helpers `fmtInt`, `fmtDate`, `fmtDateTime`, `fmtLahore` (Pakistan time on any server), `counted` (1 enquiry, 2 enquiries) |
+| `ui.tsx` | Shared bits: `PageHead` (from `PageHead.tsx`), `Pager`, `Panel` (it is `relative`, so hidden labels stay inside a scrolling table), `Pill`, `statusTone`, `Stat`, `Th`, `Td`, and format helpers `fmtInt`, `fmtDate`, `fmtDateTime`, `fmtDateTimeYear`, `fmtDay` (always Pakistan time, from `lib/trade/time.ts`; use these, never `toLocaleString()` or the raw saved time), `counted` (1 enquiry, 2 enquiries) |
 | `ui.tsx` also has | `LoadingSkeleton` (grey bars while a dashboard loads; added 2026-12-01) |
 | `Sidebar.tsx` | Left menu: Dashboard and seven sections, from `lib/trade/navigation.ts`. On a phone it is a collapsible menu. |
 | `AgentStatusPanel.tsx` | Status block above every agent dashboard: backend connection, setup, worker, execution, waiting reviews, last failure, related records. Reads real data only. |
-| `AgentOverview.tsx` | AI Control Center cards. Shows the same facts per agent. "Not connected", "never run" and "failed" are different labels. |
-| `SectionNav.tsx` | The tabs at the top of each menu section. Reads `lib/trade/navigation.ts` |
+| `AgentOverview.tsx` | AI Control Center cards for one group (`?category=buyer` or `operations`; no value means Supplier). The groups are the section tabs. "Not connected", "never run" and "failed" are different labels. |
+| `SectionNav.tsx` | Top of every console page: the section name, then its tabs. Reads `lib/trade/navigation.ts` |
+| `PageHead.tsx` | The page's own line under the tabs: description left, buttons right. On a tab page the tab is the title, so the title is only for screen readers. A record page shows its name. `UnderPageHead` puts something directly below it (the agent status row) |
+| `MoreMenu.tsx` | Less-used actions behind one "More" button. Keep one main button per page. `up` opens it upwards |
+| `BackLink.tsx`, `trail.ts` | "Back to ..." on every record page. It returns to the page the record was opened from, with search, filters and page number. Remembered per browser tab. `Breadcrumbs` in `workspace.tsx` uses it |
+| `DetailPanel.tsx` | The one detail view for the AI agents. See [context/detail-panel.md](context/detail-panel.md) |
 | `Tabs.tsx` | `TabBar` and `useUrlTab`: tabs inside a page, kept in the address as `?tab=`. `showInRow` brings a tab into view sideways without moving the page (also used by `SectionNav.tsx`) |
 | `charts.tsx` | `AreaChart`, `BarList`, `StackedColumns`, `ChartCard`. Drawn without a library. Orange first, ink second, red only for failures. Every chart has a hover box that also opens by tap and by keyboard (arrow keys on the area chart). `ChartCard` can show its numbers as a table |
 | `useDismiss.ts` | Closes a small box on Escape or a press outside. Used by the charts and the alert bell |

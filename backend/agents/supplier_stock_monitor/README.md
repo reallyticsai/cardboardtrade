@@ -1,7 +1,7 @@
 # Supplier Stock Monitor (Agent #4)
 
 > Asks suppliers by email whether their stock is still real, reads their replies, and lets an Admin approve any change to inventory.
-> Last verified against code: 2026-12-29
+> Last verified against code: 2026-12-31
 
 ## What it does
 An Admin picks an approved supplier and some of its products. The module writes a polite enquiry email as a **draft**. The Admin reviews and approves it. Nothing is sent until the Admin approves it and the email safety switches allow it. When the supplier replies, the module reads the email and any CSV, XLSX or PDF attachment, and proposes changes to quantity, price, lead time and so on. The Admin approves each change field by field before inventory is updated.
@@ -53,7 +53,7 @@ Other prefixes:
 | `/api/v1/stock/drafts` (admin) | Free-form drafts, attachments, revisions, approvals, outbox (the list also returns `supplier_access` rows, see `context/drafts.md`) |
 | `/api/v1/stock/email-workspace` (admin) | Inbox, classify, reply drafts, RFQ extraction |
 | `/api/v1/stock/workflow-console` (admin) | List reviewed RFQs and start a Buyer Intent job |
-| `/api/v1/stock-hooks/resend` (signature only) | Resend webhook for delivery events and inbound mail |
+| `/api/v1/stock-hooks/resend` (signature only) | Resend webhook for delivery events and inbound mail. Resend reaches it through the same address on the public website. Setup: [RESEND_WEBHOOK.md](../../../deploy/aws/RESEND_WEBHOOK.md) |
 
 ## Background work
 `backend/main.py` starts it in the app start-up code. It runs `migrate_stock()`, `migrate_drafts()` and `migrate_email_workspace()`, then `recover_stock()`, then starts `stock_worker()` as a background task (`app.state.stock_task`). The worker:

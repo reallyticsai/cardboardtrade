@@ -28,9 +28,7 @@ export default async function VerificationCenter({ searchParams }: { searchParam
   // Supplier access is a tab beside this page, except when an admin views product approvals (Virtual Inventory tabs).
   const approvals = kind === "product";
   const head = <>
-    <PageHead title={approvals ? "Product approvals" : "Verification"} sub="Every supplier claim is checked by a person before it counts as verified. Company, document, product and stock decisions are separate. AI reports are advice only and never verify anything.">
-      {approvals && user.role === "admin" && <Link className="btn btn-line !h-10" href="/console/verification/suppliers">Manage supplier access</Link>}
-    </PageHead>
+    <PageHead title={approvals ? "Product approvals" : "Verification"} sub="Every supplier claim is checked by a person before it counts as verified. Company, document, product and stock decisions are separate. AI reports are advice only and never verify anything." />
     {approvals && user.role === "admin" && <Notice>Imported catalog rows are reviewed in <Link className="underline" href="/console/admin/agents/supplier-catalog">Catalog review</Link>.</Notice>}
   </>;
   if (!result.ok) return <>{head}<ErrorState what="The verification queue" failure={result} retryHref="/console/verification" /></>;
@@ -49,7 +47,7 @@ export default async function VerificationCenter({ searchParams }: { searchParam
         <Link key={String(value)} href={tab(String(value))} title={value ? kindHelp[String(value)] : undefined} aria-current={kind === value ? "page" : undefined}
           className={`rounded-full px-3 py-1 text-[13px] ring-1 ${kind === value ? "bg-ink text-white ring-ink" : "bg-paper ring-line hover:bg-bone"}`}>{label} <span className="tabular-nums opacity-70">{n}</span></Link>))}
     </nav>
-    <FilterBar resetHref="/console/verification">
+    <FilterBar resetHref={`/console/verification${kind ? `?kind=${kind}` : ""}`}>
       <input type="hidden" name="kind" value={kind} />
       <FilterField label="Supplier or item"><input name="q" defaultValue={q} maxLength={160} className={`${inputClass} w-56`} /></FilterField>
       <FilterField label="Status"><select name="status" defaultValue={status} className={inputClass}>
@@ -58,7 +56,7 @@ export default async function VerificationCenter({ searchParams }: { searchParam
     </FilterBar>
     <Panel className="overflow-x-auto">
       {d.items.length === 0 ? (
-        <EmptyState title="Nothing to review here" actions={user.role === "admin" ? <><Link className="btn !h-9 !px-3 text-sm" href="/console/supplier-invitations">Supplier invitations</Link><Link className="btn !h-9 !px-3 text-sm" href="/console/supplier-enquiries">Supplier enquiries</Link></> : <Link className="btn !h-9 !px-3 text-sm" href="/console/verification/suppliers">Supplier access</Link>}>
+        <EmptyState title="Nothing to review here" actions={user.role === "admin" ? <><Link className="btn !h-9 !px-3 text-sm" href="/console/verification/suppliers">Supplier access</Link><Link className="btn !h-9 !px-3 text-sm" href="/console/supplier-enquiries">Supplier enquiries</Link></> : <Link className="btn !h-9 !px-3 text-sm" href="/console/verification/suppliers">Supplier access</Link>}>
           Items appear when an invited supplier submits their company profile, a business document PDF, a product, a catalog file or a stock lot in the Supplier Portal. Verified status is only ever set here, by a reviewer.
         </EmptyState>
       ) : (

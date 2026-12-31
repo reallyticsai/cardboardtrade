@@ -129,7 +129,7 @@ export default async function VerificationItem({ params, searchParams }: { param
           <p className="mb-3 text-sm">Assigned to: <b>{d.assignment?.assigned_name ?? "nobody"}</b></p>
           {user.role === "admin" && <form action={assign.bind(null, id)} className="flex flex-wrap gap-2">
             <select name="user" defaultValue={d.assignment?.user_id ?? ""} aria-label="Reviewer" className={`${fieldClass} !w-auto min-w-40 flex-1`}><option value="">Unassigned</option>{d.reviewers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
-            <button className={smallBtn}>Save reviewer</button>
+            <button className="btn">Save reviewer</button>
           </form>}
         </Section>
         {d.advisory && <Section title="AI qualification report (advice only)" note="This report never verifies a supplier. A person decides above.">

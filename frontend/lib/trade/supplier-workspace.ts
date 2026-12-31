@@ -10,7 +10,7 @@ export const portalGet = <T,>(path: string): Promise<Loaded<T>> => loadJson<T>(p
 /** Admin read from the supplier applications API. */
 export const applicationsGet = <T,>(path: string): Promise<Loaded<T>> => loadJson<T>(supplierOnboarding(path));
 
-export type Outcome = { ok: true; data: Record<string, unknown> } | { ok: false; detail: string };
+export type Outcome = { ok: true; data: Record<string, unknown> } | { ok: false; detail: string; vendorIds?: number[] };
 
 /** Run an admin write and turn any failure into a short message the page can show (never a silent redirect). */
 export async function attempt(request: Promise<Response>): Promise<Outcome> {
@@ -29,7 +29,8 @@ export async function attempt(request: Promise<Response>): Promise<Outcome> {
     : Array.isArray(raw) ? "Check the entered values and try again." : `The backend answered with status ${response.status}.`;
   if (response.status === 401) detail = "Your session has ended. Sign in again.";
   if (response.status === 403) detail = "Your role does not allow this action.";
-  return { ok: false, detail: detail.slice(0, 300) };
+  const ids = (raw as { vendor_ids?: unknown } | null | undefined)?.vendor_ids;
+  return { ok: false, detail: detail.slice(0, 300), ...(Array.isArray(ids) ? { vendorIds: ids.map(Number) } : {}) };
 }
 
 /** Redirect back to a page with a success or error message in the URL. */
@@ -40,10 +41,6 @@ export function finish(path: string, outcome: Outcome, okMessage: string, extra:
 }
 
 export const TEST_MODE_INVITE = "Test mode: no email was sent. To invite this supplier now, create an invitation link in Supplier access and share it yourself.";
-/** What to tell the admin after an invitation email: in test mode nothing was really sent. */
-export const inviteMessage = (outcome: Outcome, sent: string) => outcome.ok && outcome.data.mode !== "resend"
-  ? TEST_MODE_INVITE
-  : sent;
 
 /** The message from a page link, only if this server wrote it (see notice.ts). */
 export const cleanMessage = (value: unknown, fallback?: string) => readNotice(value, fallback) ?? "";

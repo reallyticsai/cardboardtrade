@@ -8,6 +8,7 @@
  * No number here is invented: every value is read from a response, or shown as "not reported".
  */
 import type { AgentInfo } from "./agents";
+import { fmtDateTime } from "./time";
 
 export type Tone = "good" | "warn" | "bad" | "muted" | "info";
 export type Fact = { label: string; tone: Tone; detail?: string };
@@ -46,7 +47,7 @@ function platformWorker(platform: Platform, key: string, name: string, scheduleO
   if (!w) return { label: "Not reported", tone: "muted", detail: `${name} is not listed by this backend version.` };
   if (!w.registered) return { label: "Not started", tone: scheduleOn ? "bad" : "muted", detail: `${name} is not started in this backend process${scheduleOn ? ", although a schedule is on" : " (it may be turned off for this environment)"}.` };
   if (!w.running) return { label: "Stopped", tone: "bad", detail: `${name} was started but is no longer running.${w.last_error ? ` Last error: ${w.last_error}` : ""}` };
-  return { label: "Running", tone: "good", detail: `${name} is running.${w.last_tick_at ? ` Last check ${w.last_tick_at}.` : ""}` };
+  return { label: "Running", tone: "good", detail: `${name} is running.${w.last_tick_at ? ` Last check ${fmtDateTime(w.last_tick_at)}.` : ""}` };
 }
 
 function readyWorker(platform: Platform, name: string): Fact {
@@ -59,7 +60,7 @@ function readyWorker(platform: Platform, name: string): Fact {
 
 const manual = (what: string): Fact => ({ label: "Runs on request", tone: "muted", detail: `${what} There is no background worker for this agent.` });
 const never = (what: string): Fact => ({ label: "Never run", tone: "muted", detail: `No ${what} has been recorded yet.` });
-const ran = (at: string | null, extra?: string): Fact => ({ label: "Has run", tone: "good", detail: `${at ? `Last finished ${at}. ` : ""}${extra ?? ""}`.trim() || undefined });
+const ran = (at: string | null, extra?: string): Fact => ({ label: "Has run", tone: "good", detail: `${at ? `Last finished ${fmtDateTime(at)}. ` : ""}${extra ?? ""}`.trim() || undefined });
 
 export function buildStatus(agent: AgentInfo, result: FetchResult, platform: Platform): AgentStatus {
   const base: AgentStatus = {
@@ -114,9 +115,9 @@ export function buildStatus(agent: AgentInfo, result: FetchResult, platform: Pla
     }
     case "supplier-stock": {
       const e = s.email ?? {};
-      base.setup = e.mode === "live" ? (e.live_ready ? { label: "Live email ready", tone: "good" } : { label: "Live email not ready", tone: "bad", detail: "Live mode is set but the sender is not verified." })
-        : { label: "Email in mock mode", tone: "info", detail: "No real email is sent. This is the safe local setting." };
-      base.worker = s.monitoring ? (s.monitoring.worker_running ? { label: "Running", tone: "good", detail: s.monitoring.next_cycle_at ? `Next cycle ${s.monitoring.next_cycle_at}.` : undefined }
+      base.setup = e.mode === "resend" ? (e.live_ready ? { label: "Stock email live", tone: "good" } : { label: "Stock email not ready", tone: "bad", detail: "Live mode is set, but not every switch it needs is on. See Email Operations." })
+        : { label: "Stock email in test mode", tone: "info", detail: "No real stock email is sent. This is the safe local setting. Supplier invitations have their own switch." };
+      base.worker = s.monitoring ? (s.monitoring.worker_running ? { label: "Running", tone: "good", detail: s.monitoring.next_cycle_at ? `Next cycle ${fmtDateTime(s.monitoring.next_cycle_at)}.` : undefined }
         : { label: "Not running", tone: s.settings?.paused ? "warn" : "muted", detail: s.settings?.paused ? "Monitoring is paused." : "The monitoring loop is not running in this backend." }) : manual("Cycles start from the dashboard.");
       const cnt = s.counts ?? {};
       base.execution = s.active ? running : s.monitoring?.last_cycle_at ? ran(String(s.monitoring.last_cycle_at)) : never("monitoring cycle");
@@ -168,7 +169,7 @@ export function buildStatus(agent: AgentInfo, result: FetchResult, platform: Pla
         const when = str(last.finished_at) ?? str(last.updated_at) ?? str(last.created_at);
         const why = str(last.error) ?? str(last.blocked_reason) ?? str(last.code) ?? str(last.reason);
         const bad = /fail|block|error|no_verified/i.test(`${last.status ?? ""} ${why ?? ""}`);
-        base.execution = { label: bad ? "Ran, ended without matches" : "Has run", tone: bad ? "warn" : "good", detail: `${plural(total, "job")} recorded. Latest status: ${last.status ?? "unknown"}${why ? ` (${why})` : ""}.${when ? ` ${when}.` : ""}` };
+        base.execution = { label: bad ? "Ran, ended without matches" : "Has run", tone: bad ? "warn" : "good", detail: `${plural(total, "job")} recorded. Latest status: ${last.status ?? "unknown"}${why ? ` (${why})` : ""}.${when ? ` ${fmtDateTime(when)}.` : ""}` };
         if (bad) base.failure = { reason: `Latest matching job: ${last.status ?? "ended"}${why ? ` - ${why}` : ""}`, at: when };
       } else base.execution = (num(s.jobs_completed) ?? 0) > 0 ? ran(null, `${s.jobs_completed} matching jobs completed.`) : never("matching job");
       base.reviews = { count: num(s.pending_reviews), label: "match reviews" };

@@ -4,6 +4,8 @@ import re
 from urllib.parse import urljoin, urlsplit
 from bs4 import BeautifulSoup
 
+from .contact import clean_email, clean_phone, first_value
+
 CITIES = ['Karachi', 'Lahore', 'Islamabad', 'Faisalabad', 'Sialkot', 'Gujranwala', 'Multan', 'Rawalpindi', 'Hyderabad', 'Peshawar',
           'Quetta', 'Sheikhupura', 'Gujrat', 'Sargodha', 'Bahawalpur', 'Kasur', 'Sahiwal']
 PRODUCTS = ['corrugated', 'carton', 'cardboard', 'paperboard', 'packaging', 'paper bags', 'folding', 'flexible packaging', 'boxes']
@@ -253,8 +255,33 @@ def find_city(text, schema_city='', contact_text=''):
     return min(counts)[2] if counts else ''
 
 
+def schema_address(organization):
+    """The schema.org address. A website with several addresses gives a list: prefer the first one that names a city."""
+    address = organization.get('address')
+    found = [item for item in (address if isinstance(address, list) else [address]) if isinstance(item, dict)]
+    return next((item for item in found if first_value(item.get('addressLocality'))), next(iter(found), {}))
+
+
+def clean_contacts(value):
+    """A copy of a saved lead or its evidence with one clean phone, email and city. For display: never save the result."""
+    if isinstance(value, list):
+        return [clean_contacts(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    cleaners = {'phone': clean_phone, 'email': clean_email, 'city': first_value, 'field_value': first_value}
+    return {key: cleaners[key](item) if key in cleaners and _is_listed(item) else clean_contacts(item)
+            for key, item in value.items()}
+
+
+def _is_listed(value):
+    return isinstance(value, (list, dict)) or isinstance(value, str) and bool(
+        re.match(r'\s*(?:[\[{(]\s*[\[{\'"]|mailto:|tel:)', value, re.I))
+
+
 def address_country(address):
     country = address.get('addressCountry')
+    if isinstance(country, list):
+        country = next(iter(country), None)
     if isinstance(country, dict):
         country = country.get('name') or country.get('identifier')
     return str(country or '').strip()
@@ -349,13 +376,11 @@ def extract(html, url, *, international=False):
             outbound.add(target.hostname.lower().removeprefix('www.'))
     exclusion = page_exclusion(url, page_title, heading, outbound)
     company, name_source = company_name(organization, soup, url)
-    address = organization.get('address') or {}
-    if not isinstance(address, dict):
-        address = {}
+    address = schema_address(organization)
     contact_blocks = ' '.join(tag.get_text(' ', strip=True) for tag in soup.select(
         'address, footer, [class*="contact" i], [id*="contact" i], [class*="address" i], [id*="address" i]'))
-    schema_city = address.get('addressLocality') or ''
-    city = find_city(text, schema_city, contact_blocks) or (str(schema_city) if schema_city else '')
+    schema_city = first_value(address.get('addressLocality'))
+    city = find_city(text, schema_city, contact_blocks) or schema_city
     products = [p for p in PRODUCTS if p in text.lower()]
     if not international:
         products.extend(product for product, phrases in URDU_PRODUCTS.items()
@@ -363,8 +388,10 @@ def extract(html, url, *, international=False):
     emails = re.findall(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', text)
     mailto = [(href or '')[7:].split('?')[0] for a in soup.select('a[href^="mailto:"]') for href in [a.get('href')]]
     phones = [a.get('href', '')[4:] for a in soup.select('a[href^="tel:"]')]
-    email = str(organization.get('email') or next(iter(mailto + emails), ''))[:200]
-    phone = str(organization.get('telephone') or next(iter(phones), ''))[:120]
+    points = organization.get('contactPoint') or []
+    points = [point for point in (points if isinstance(points, list) else [points]) if isinstance(point, dict)]
+    email = clean_email([organization.get('email'), [p.get('email') for p in points], mailto, emails])[:200]
+    phone = clean_phone([organization.get('telephone'), [p.get('telephone') for p in points], phones])[:120]
     country = address_country(address) if international else supplier_country(address, contact_blocks, text)
     data = {'company': company, 'website': url, 'city': str(city)[:200], 'country': country[:100],
             'products': products, 'email': email, 'phone': phone,
@@ -383,17 +410,18 @@ def extract(html, url, *, international=False):
                 contact_url = candidate
                 break
         description = soup.select_one('meta[name="description"]')
-        data.update(city=str(address.get('addressLocality') or '')[:200],
+        data.update(city=schema_city[:200],
                     contact_url=contact_url,
                     description=str(organization.get('description') or
                                     (description.get('content') if description else '') or '')[:1000])
     snippets = []
-    for term in [company, city, email, phone, 'Pakistan'] + products:
+    for field, term in [('company', company), ('city', city), ('email', email), ('phone', phone), ('country', 'Pakistan'),
+                        *(('product', product) for product in products)]:
         if not term:
             continue
         index = text.lower().find(str(term).lower())
         if index >= 0:
-            snippets.append({'field_value': term, 'quote': text[max(0, index-80):index+len(term)+160]})
+            snippets.append({'field': field, 'field_value': term, 'quote': text[max(0, index-80):index+len(term)+160]})
     manufacturing = '' if international else manufacturer_excerpt(text[:12000], company)
     if manufacturing:
         snippets.append({'field_value': 'manufacturer capability', 'quote': manufacturing})

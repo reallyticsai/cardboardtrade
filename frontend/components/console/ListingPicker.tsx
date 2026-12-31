@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { fmtDay } from "@/lib/trade/time";
 
 export type Listing = { id: number; date: string; vendor: string; city: string; am: string | null; lines: string[]; choices: string[]; lots: number; pcs: number; cbm: number; priceMin: number; priceMax: number; matches: number; held: number; lastSent: string | null; lastSentBy: string | null };
 
@@ -38,7 +39,7 @@ export default function ListingPicker({ listings, action }: { listings: Listing[
               return (
                 <tr key={l.id} onClick={() => toggle(l.id)} className={`cursor-pointer text-[13.5px] ${on ? "bg-[#fdf1ec]" : "hover:bg-bone/60"}`}>
                   <td className="border-b border-line/70 px-3 py-2.5"><input type="checkbox" checked={on} onChange={() => toggle(l.id)} onClick={(e) => e.stopPropagation()} className="size-4 accent-accent" aria-label={`Select listing ${l.vendor}, upload ${l.id}`} /></td>
-                  <td className="whitespace-nowrap border-b border-line/70 px-3">{new Date(l.date.replace(" ", "T") + "Z").toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</td>
+                  <td className="whitespace-nowrap border-b border-line/70 px-3">{fmtDay(l.date)}</td>
                   <td className="border-b border-line/70 px-3 font-medium">{l.vendor}</td>
                   <td className="max-w-[18rem] border-b border-line/70 px-3"><span className="line-clamp-1" title={l.lines.join(", ")}>{l.lines.join(", ")}</span></td>
                   <td className="border-b border-line/70 px-3">{l.choices.join(", ")}</td>

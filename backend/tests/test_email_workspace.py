@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from buyer_foundation.storage import migrate as migrate_buyer_foundation
 from agents.buyer_rfq.storage import migrate as migrate_buyer_rfq
+from agents.supplier_discovery import portal_migration
 from agents.supplier_discovery.storage import connection
 from agents.supplier_stock_monitor import email_workspace, storage
 from main import app
@@ -31,6 +32,40 @@ def test_workspace_requires_auth_and_reports_safe_health(workspace, monkeypatch)
     assert data["health"]["webhook_secret"] == "Configured"
     assert "PRIVATE" not in json.dumps(data)
     assert data["health"]["live_send"] == "Disabled"
+
+
+def test_overview_shows_invitation_email_and_stock_email_separately(workspace, monkeypatch):
+    def channels():
+        response = client().get("/api/v1/stock/email-workspace/overview")
+        assert response.status_code == 200 and "PRIVATE" not in response.text
+        return response.json()["channels"]
+    for name in ("SUPPLIER_EMAIL_MODE", "CARDBOARD_RECOVERY_MODE", "STOCK_ENVIRONMENT", "STOCK_LIVE_SEND_AUTHORIZATION"):
+        monkeypatch.delenv(name, raising=False)
+    assert {name: value["state"] for name, value in channels().items()} == {"invitation": "Test mode", "stock": "Test mode"}
+    assert channels()["invitation"]["last_at"] is None  # also before the supplier portal tables exist
+
+    # Invitations live while stock emails stay in mock mode.
+    for name, value in {"SUPPLIER_EMAIL_MODE": "resend", "SUPPLIER_LIVE_SEND_AUTHORIZATION": "authorized",
+                        "STOCK_RESEND_DOMAIN_VERIFIED": "true", "RESEND_API_KEY": "re_PRIVATE_TEST"}.items():
+        monkeypatch.setenv(name, value)
+    portal_migration.migrate(workspace / "trade.db")
+    with connection() as conn:
+        conn.execute("INSERT INTO supplier_profiles(vendor_id,email,created_at) VALUES(1,'supplier@fixture.invalid','2026-12-31')")
+        conn.execute("""INSERT INTO supplier_access_tokens(id,vendor_id,email,purpose,digest,expires_at,created_at,status)
+          VALUES('fixture',1,'supplier@fixture.invalid','invite','fixture','2099-01-01T00:00:00.000Z','2026-12-31T07:00:00.000Z','Delivered')""")
+    result = channels()
+    assert result["invitation"]["state"] == "Live" and result["stock"]["state"] == "Test mode"
+    assert (result["invitation"]["last_at"], result["invitation"]["last_result"]) == ("2026-12-31T07:00:00.000Z", "delivered")
+    assert result["stock"]["last_at"] is None
+
+    # A missing switch is named, and it does not change the other kind of email.
+    monkeypatch.setenv("SUPPLIER_LIVE_SEND_AUTHORIZATION", "")
+    monkeypatch.setenv("STOCK_EMAIL_MODE", "resend")
+    result = channels()
+    assert result["invitation"]["state"] == "Not ready" and "SUPPLIER_LIVE_SEND_AUTHORIZATION" in result["invitation"]["note"]
+    assert result["stock"]["state"] == "Not ready" and "STOCK_ENVIRONMENT" in result["stock"]["note"]
+    monkeypatch.setenv("CARDBOARD_RECOVERY_MODE", "1")
+    assert {value["state"] for value in channels().values()} == {"Off"}
 
 
 def test_inbox_search_read_classify_draft_and_rfq_handoff_are_durable(workspace):

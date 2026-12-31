@@ -24,11 +24,11 @@ await check('Eligible supplier selection, stock request and individual local ema
  await page.getByRole('tab',{name:'Stock Requests',exact:true}).click();await page.getByLabel('Enquiry supplier').selectOption('1');await page.getByLabel('Enquiry contact').selectOption('1');await page.getByLabel('Request QA-BOARD-1',{exact:true}).check();await page.getByRole('button',{name:'Prepare draft',exact:true}).click();await page.getByText('Reviewable email draft created',{exact:true}).waitFor();
  const requests=await get('/requests');rid=requests.rows[0].id;mid=requests.rows[0].messages[0].id;
  assert.equal(requests.rows[0].messages[0].status,'Draft');
- await page.getByRole('button',{name:`outgoing · Draft · #${mid}`,exact:true}).click();const dialog=page.getByRole('dialog',{name:'Supplier conversation'});await dialog.getByLabel('Email draft body').waitFor();
+ await page.getByRole('button',{name:`outgoing · Draft · #${mid}`,exact:true}).click();const dialog=page.getByTestId('detail-panel');await dialog.getByLabel('Email draft body').waitFor();
  page.once('dialog',d=>d.accept('QA individual email approval'));await dialog.getByRole('button',{name:'Approve email draft',exact:true}).click();await dialog.getByRole('button',{name:'Write to local outbox',exact:true}).waitFor();
  page.once('dialog',d=>d.accept('QA local outbox only; no real delivery'));await dialog.getByRole('button',{name:'Write to local outbox',exact:true}).click();await dialog.getByRole('link',{name:'Download local email',exact:true}).waitFor();
  const eml=await context.request.get(base+`/api/console/stock/messages/${mid}/outbox`);assert.equal(eml.status(),200);assert.match(await eml.text(),/X-Cardboard-Thread/);assert.equal(fs.readdirSync(path.join(directory,'outbox/stock-monitor')).filter(n=>n.endsWith('.eml')).length,1);
- await page.screenshot({path:path.join(directory,'stock-email-approval.png'),fullPage:true});await dialog.getByRole('button',{name:'Close conversation',exact:true}).click();
+ await page.screenshot({path:path.join(directory,'stock-email-approval.png'),fullPage:true});await dialog.getByRole('button',{name:'Close',exact:true}).click();
 });
 await check('Due follow-up creates a draft without dispatch',async()=>{
  const db=new Database(path.join(directory,'trade.db'));db.prepare("UPDATE stock_requests SET next_followup_at='2020-01-01T00:00:00Z' WHERE id=?").run(rid);db.close();
@@ -38,12 +38,12 @@ await check('Due follow-up creates a draft without dispatch',async()=>{
 await check('Simulated authenticated reply, durable processing and missing price preserved',async()=>{
  await page.getByRole('tab',{name:'Supplier Inbox',exact:true}).click();await page.getByText('Simulate a supplier reply · local testing only',{exact:true}).click();await page.getByLabel('Simulated conversation').selectOption(rid);await page.getByLabel('Simulated reply body').fill('SKU: QA-BOARD-1\nWe currently have 20 tons of 300 GSM board, but the price will be confirmed tomorrow.');await page.getByRole('button',{name:'Capture simulated reply',exact:true}).click();await page.getByText('Simulated reply captured. Add attachments, then queue processing.',{exact:true}).waitFor();
  const inbox=await get('/messages');const incoming=inbox.rows.find(m=>m.direction==='incoming');assert.equal(incoming.status,'Received');
- await page.getByRole('button',{name:'Open message',exact:true}).first().click();const dialog=page.getByRole('dialog',{name:'Supplier conversation'});await dialog.getByRole('button',{name:'Queue reply processing',exact:true}).click();await dialog.waitFor({state:'hidden'});
+ await page.getByRole('button',{name:'Open message',exact:true}).first().click();const dialog=page.getByTestId('detail-panel');await dialog.getByRole('button',{name:'Queue reply processing',exact:true}).click();await dialog.waitFor({state:'hidden'});
  await wait(async()=>{const p=await get('/proposals');proposal=p.rows[0];return proposal?.status==='Pending';});
  assert.equal(proposal.proposed.quantity,'20');assert.equal(proposal.proposed.quantity_unit,'ton');assert.equal(proposal.proposed.price,undefined);assert.equal(proposal.errors.length,0);
 });
 await check('Field-level Admin publication, provenance and current inventory freshness',async()=>{
- await page.getByRole('tab',{name:'Inventory Changes',exact:true}).click();await page.getByRole('button',{name:'Review change',exact:true}).first().click();const dialog=page.getByRole('dialog',{name:'Inventory change review'});
+ await page.getByRole('tab',{name:'Inventory Changes',exact:true}).click();await page.getByRole('button',{name:'Review change',exact:true}).first().click();const dialog=page.getByTestId('detail-panel');
  for(const field of ['quantity','quantity_unit','availability'])await dialog.getByLabel('Approve field '+field,{exact:true}).check();await dialog.getByLabel('Inventory review note').fill('Approve only current confirmed quantity. Price remains unknown.');await dialog.getByRole('button',{name:'Approve selected fields',exact:true}).click();await dialog.waitFor({state:'hidden'});await page.getByText('Inventory review saved. Only approved fields may change.',{exact:true}).waitFor();
  const inventory=await get('/inventory');const row=inventory.rows.find(r=>r.ref==='QA-BOARD-1');assert.equal(row.data.quantity,'20');assert.equal(row.data.quantity_unit,'ton');assert.equal(row.data.price,null);assert.equal(row.freshness.state,'Fresh');
  await page.screenshot({path:path.join(directory,'stock-approved-changes.png'),fullPage:true});await page.goto(base+'/console/inventory?view=catalog');await page.getByText(/Supplier-reported qty: 20 ton/).waitFor();await page.screenshot({path:path.join(directory,'stock-inventory.png'),fullPage:true});

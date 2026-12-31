@@ -36,7 +36,7 @@ await check('Unavailable status and Retry recover through the real API after net
   assert.equal(await agent.getByRole('alert').count(), 0);
 });
 await check('Real backend URL rejection stays visible across polling; explicit Retry clears the action error', async () => {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).first().click(); await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Public supplier website', { exact: false }).fill('http://127.0.0.1/');
   await page.getByLabel('I have permission to research this public website and have checked its terms.').check();
   const response = page.waitForResponse((r) => r.url().endsWith('/api/console/discovery/jobs') && r.request().method() === 'POST');
@@ -56,16 +56,16 @@ await check('Admin opens real evidence, a duplicate vendor match, and recorded r
   db.prepare("INSERT OR IGNORE INTO vendors(code,name,website,notes) VALUES('QA-CBI-MATCH','QA Synthetic Website Match','https://www.cbi.com.pk/','Isolated QA duplicate fixture; not a verified vendor')").run();
   db.close();
   await agent.getByRole('button', { name: 'Corruboard Industries', exact: true }).click();
-  const detail = page.getByRole('dialog', { name: 'Supplier details' });
-  await detail.getByRole('heading', { name: 'Sources and evidence' }).waitFor();
+  const detail = page.getByRole('dialog', { name: 'Corruboard Industries' });
+  await detail.getByRole('tab', { name: /^Duplicates/ }).click();
   await detail.getByText(/QA Synthetic Website Match/).waitFor();
-  await detail.getByRole('heading', { name: 'Research and review history' }).waitFor();
+  await detail.getByRole('tab', { name: 'History' }).click();
   assert.ok(await detail.locator('a[href="https://www.cbi.com.pk/"]').count() > 0);
-  await page.getByRole('button', { name: 'Close details' }).click();
+  await detail.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('tab', { name: 'History', exact: true }).click();
   await agent.getByRole('button', { name: /View job #/ }).first().click();
-  const job = page.getByRole('region', { name: 'Research job details' });
-  await job.getByRole('heading', { name: /Completed/ }).waitFor();
+  const job = page.getByRole('dialog', { name: /^Job #/ });
+  await job.getByText('Completed', { exact: true }).first().waitFor(); await job.getByRole('tab', { name: /^Websites checked/ }).click();
   assert.ok(await job.locator('a[href="https://www.cbi.com.pk/"]').count() > 0);
 
   await page.screenshot({ path: path.join(dataDir, 'screenshots/integration-ready.png'), fullPage: true });
