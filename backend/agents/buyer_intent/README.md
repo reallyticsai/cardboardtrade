@@ -41,7 +41,7 @@ Prefix: `/api/v1/buyer-intent`. Guard: `user` (any signed-in user with buyer REA
 ## Background work
 - `service.py:worker` loops every 5 seconds. `backend/main.py` starts it as the task `buyer-intent-worker`.
 - `service.py:recover` runs at start-up and marks Running jobs as Failed. It is called from `main.py`.
-- The worker runs one Queued job per loop. Only when the setting `event_processing` is on does it also scan for new or changed sources and queue them.
+- The worker runs one Queued job per loop. Only when the setting `event_processing` is on does it also scan for new or changed sources and queue them. They use AI when `ai_requested_by_default` is on, up to 50 a day.
 
 ## Data it owns
 Schema is in `schema.sql`, applied by `storage.py:migrate` (called from `main.py`).

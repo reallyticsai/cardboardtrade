@@ -15,6 +15,14 @@ def emit(c,event_type,source,key,payload,actor=None):
     c.execute('INSERT OR IGNORE INTO buyer_workflow_events(event_id,event_type,aggregate_type,aggregate_id,idempotency_key,occurred_at,actor_id,payload,requires_review) VALUES(?,?,?,?,?,?,?,?,1)',(event.event_id,event.event_type.value,event.aggregate_type,event.aggregate_id,event.idempotency_key,event.occurred_at.isoformat(),actor,json.dumps(payload)))
     return c.execute('SELECT event_id FROM buyer_workflow_events WHERE idempotency_key=?',(key,)).fetchone()[0]
 
+# The public quote form can create enquiries, so automatic AI has a daily cap. Above it, new sources use the rules only.
+AUTOMATIC_AI_PER_DAY=50
+
+def automatic_ai(c,config):
+    """One source version is analyzed once, so automatic analysis must use AI itself or AI could never read that source."""
+    if not config.ai_requested_by_default or not ai.authorized() or not ai.configured():return False
+    return c.execute("SELECT count(*) FROM buyer_intent_jobs WHERE actor_id IS NULL AND use_ai=1 AND julianday(created_at)>julianday('now','-1 day')").fetchone()[0]<AUTOMATIC_AI_PER_DAY
+
 def enqueue(kind,identifier,user,use_ai=False,*,reviewed_rfq_only=False):
     with connection() as c:
         c.execute('BEGIN IMMEDIATE');source=load(c,kind,identifier,user);config=settings(c);limit=config.analysis_limit;policy=hashlib.sha256(config.model_dump_json().encode()).hexdigest()
@@ -122,7 +130,8 @@ async def worker():
                 with connection() as c:
                     policy=hashlib.sha256(config.model_dump_json().encode()).hexdigest()
                     if c.execute('SELECT 1 FROM buyer_intent_jobs WHERE source_type=? AND source_id=? AND source_version=? AND policy_version=?',(source.source_type,source.source_id,source.source_version,policy)).fetchone():continue
-                try:enqueue(source.source_type,source.source_id,{'id':None,'role':'admin'},False)
+                    use_ai=automatic_ai(c,config)
+                try:enqueue(source.source_type,source.source_id,{'id':None,'role':'admin'},use_ai)
                 except HTTPException:break
                 queued+=1
             if job:await asyncio.to_thread(run,job['id'])
