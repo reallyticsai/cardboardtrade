@@ -15,7 +15,7 @@ const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message)
 try{
  await page.goto('http://localhost:3000/console/admin/agents/buyer-intent');await expect(page.getByRole('heading',{name:'Buying signals',exact:true})).toBeVisible();
  for(const tab of ['Overview','Buyer Signals','Opportunities','Requirement Changes','Follow-Up Queue','Activity History','Settings']){await page.getByRole('tab',{name:tab,exact:true}).click();await expect(page.getByRole('tab',{name:tab,exact:true})).toHaveAttribute('aria-selected','true');}
- await expect(page.getByLabel('Enable bounded local source-version reconciliation',{exact:false})).not.toBeChecked();
+ await expect(page.getByLabel('Analyze new enquiries and RFQs automatically',{exact:false})).not.toBeChecked();
  const summary=await (await context.request.get('http://localhost:3000/api/console/buyer-intent/summary')).json();expect(summary.total_processed).toBe(db.prepare('SELECT count(*) n FROM buyer_intent_assessments').get().n);expect(summary.total_processed).toBe(0);expect(summary.eligible_sources).toBe(0);expect(summary.provider.authorized).toBe(false);
  const discovery=await (await context.request.get('http://localhost:3000/api/console/buyer-discovery/summary')).json();expect(discovery.total).toBe(0);expect(discovery.jobs).toBe(1);expect(discovery.provider.usage.used).toBe(8);expect(discovery.provider.usage.limit).toBe(20);expect(discovery.live_enabled).toBe(false);expect(discovery.schedule.enabled).toBe(0);expect(discovery.provider.source_policy).toBe('allowlist');
  await page.reload();await page.getByRole('tab',{name:'Overview',exact:true}).click();await expect(page.getByText('No eligible RFQs or buyer enquiries are available',{exact:true})).toBeVisible();

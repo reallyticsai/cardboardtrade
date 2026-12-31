@@ -33,7 +33,7 @@ Decides which records may be analysed, who may see them, and how a change in a r
 ## Data it reads and writes
 - Reads: `enquiries`, `contacts`, `buyers`, `buyer_rfqs`, `buyer_rfq_workflow`, `buyer_rfq_extractions`, `buyer_rfq_replies`, `buyer_rfq_clarifications`, `buyer_events` (kind "rfq"), `sendout_messages` (status "replied"), `sendouts`, `buyer_discovery_leads`.
 - Writes: `buyer_intent_source_versions` (by triggers) and `buyer_intent_scan_cursor` (by the worker).
-- Queued jobs are created automatically when `event_processing` is on. The results still need human review.
+- Queued jobs are created automatically when `event_processing` is on. They use AI when `ai_requested_by_default` is on, because one source version is analyzed only once. The cap is `AUTOMATIC_AI_PER_DAY` (50); above it the rules are used. The results still need human review.
 
 ## Rules, guards and edge cases
 - A source without a linked buyer is only visible to admins.

@@ -207,6 +207,23 @@ def test_worker_disabled_then_idempotent_local_processing(client,monkeypatch):
         assert c.execute('SELECT count(*) FROM buyer_intent_jobs').fetchone()[0]==1
         assert c.execute('SELECT count(*) FROM buyer_intent_assessments').fetchone()[0]==1
 
+def test_automatic_analysis_uses_ai_only_when_chosen_and_up_to_the_daily_cap(client,monkeypatch):
+    import asyncio
+    async def stop(_):raise asyncio.CancelledError()
+    monkeypatch.setattr(service.asyncio,'sleep',stop);monkeypatch.setattr(service,'AUTOMATIC_AI_PER_DAY',1)
+    monkeypatch.setattr(ai,'configured',lambda:True);monkeypatch.setattr(service,'run',lambda id:None)
+    def pick_up(id,by_default,authorized='1'):
+        monkeypatch.setenv('BUYER_INTENT_AI_AUTHORIZED',authorized);insert_enquiry(id=id)
+        with connection() as c:
+            cfg=storage.settings(c);cfg.event_processing=True;cfg.ai_requested_by_default=by_default
+            c.execute('UPDATE buyer_intent_settings SET payload=?',(cfg.model_dump_json(),));c.execute('UPDATE buyer_intent_scan_cursor SET kind=0,position=0')
+        with pytest.raises(asyncio.CancelledError):asyncio.run(service.worker())
+        with connection() as c:return c.execute('SELECT use_ai FROM buyer_intent_jobs WHERE source_id=? ORDER BY id DESC',(id,)).fetchone()[0]
+    assert pick_up('rules',False)==0          # not chosen by the admin
+    assert pick_up('no-permission',True,'0')==0
+    with connection() as c:c.execute('DELETE FROM buyer_intent_jobs')
+    assert sorted([pick_up('first',True),pick_up('second',True)])==[0,1]  # one is over the cap of 1
+
 def test_expired_contradictory_incomplete_and_configured_rules():
     s=source('Please quote 100 boxes and 200 boxes; delivery date 2001-01-01; budget PKR 20000; payment terms advance; monthly samples')
     result,priority,_,_,_=analyze(s,Settings())
