@@ -65,11 +65,11 @@ try {
   await page.getByText("No matched contact · 0 attachments",{exact:true}).waitFor();
   await page.screenshot({path:"../.tmp/normal-stock-inbox.png",fullPage:true});
   await button("Open message").click();
-  const dialog = page.getByRole("dialog",{name:"Supplier conversation"});
+  const dialog = page.getByTestId("detail-panel");
   await dialog.getByText("Ambiguous thread, unauthenticated or unknown sender",{exact:true}).waitFor();
-  await dialog.getByText("Processing history",{exact:true}).click();
+  await dialog.getByRole("tab",{name:"History"}).click();
   await dialog.getByText(/Authenticated inbound/).waitFor();
-  await button("Close conversation").click();
+  await button("Close").click();
   await page.getByRole("tab",{name:"Inventory Changes",exact:true}).click();
   await page.getByText(/No inventory proposals/).waitFor();
   assert.equal(db.prepare("SELECT count(*) AS total FROM stock_proposals").get().total,0);

@@ -8,7 +8,7 @@ const at = (role, url) => { const [path, query] = url.split("?"); const f = loca
 
 // The page guard for every tab (requireUser in the page file). Update both together.
 const GUARD = {
-  "/console/vendors": "inventory", "/console/supplier-enquiries": "admin", "/console/supplier-invitations": "admin", "/console/verification": "supplierReview",
+  "/console/vendors": "inventory", "/console/supplier-enquiries": "admin", "/console/verification": "supplierReview",
   "/console/verification/suppliers": "supplierReview", "/console/buyers": "buyerWork", "/console/enquiries": "buyerWork", "/console/admin/agents/buyer-rfq": "buyerWork",
   "/console/buyer-conversations": "buyerConversation", "/console/admin/agents/buyer-matching": "buyerConversation", "/console/admin/agents/buyer-intent": "buyerWork",
   "/console/sendouts": "buyerWork", "/console/verified-inventory": "supplierCosts", "/console/inventory": "inventory", "/console/uploads": "supplierCosts",
@@ -38,9 +38,9 @@ test("each role gets its sections", () => {
 test("detail pages and old addresses open the right tab", () => {
   for (const [url, want] of [
     ["/console", "dashboard/overview"], ["/console/reports", "dashboard/reports"], ["/console/reports?tab=Buyers", "dashboard/reports"], ["/console/vendors/12/management", "suppliers/directory"], ["/console/verification/9", "suppliers/verification"],
-    ["/console/verification/suppliers", "suppliers/access"], ["/console/verification?kind=product", "inventory/approvals"], ["/console/verification?kind=stock", "suppliers/verification"],
+    ["/console/verification/suppliers", "suppliers/access"], ["/console/supplier-invitations/x", "suppliers/access"], ["/console/vendors/onboarding", "suppliers/access"], ["/console/verification?kind=product", "inventory/approvals"], ["/console/verification?kind=stock", "suppliers/verification"],
     ["/console/inventory?view=catalog", "inventory/catalog"], ["/console/inventory?view=specs", "inventory/lots"], ["/console/sendouts/3/compose", "buyers/sendouts"],
-    ["/console/admin/agents/buyer-discovery", "ai/agents"], ["/console/admin/agents/buyer-discovery?tab=Export%20Quotations", "finance/quotations"],
+    ["/console/admin/agents", "ai/supplier"], ["/console/admin/agents?category=buyer", "ai/buyer"], ["/console/admin/agents/supplier-discovery", "ai/supplier"], ["/console/admin/agents/buyer-discovery", "ai/buyer"], ["/console/admin/agents/ops-pricing", "ai/operations"],
     ["/console/admin/agents/supplier-stock", "inventory/monitoring"], ["/console/freight/rates", "freight/rates"], ["/console/finance/CP-1", "finance/invoices"],
   ]) assert.equal(at("admin", url), want, url);
   assert.equal(at("supplier_manager", "/console/verification?kind=product"), "suppliers/verification");

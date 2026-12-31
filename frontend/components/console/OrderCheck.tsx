@@ -115,7 +115,7 @@ export default function OrderCheck() {
       <Input name="local_unit_price" label="Buyer's local price per piece" required={false} />
       <Input name="local_currency" label="Local currency" type="text" def="PKR" hint="Three letters, for example AED" />
       <Input name="local_to_pkr" label="PKR for 1 local unit" required={false} hint="Not needed for PKR" />
-      <div className="flex items-end"><button className="btn btn-ink" disabled={busy}>{busy ? "Working…" : "Check order"}</button></div>
+      <div className="col-span-full"><button className="btn btn-ink" disabled={busy}>{busy ? "Working…" : "Check order"}</button></div>
     </form>}
 
     {!!rates?.batch && market && <section aria-label="Research for this country" className="rounded-lg border border-line bg-paper p-4 text-sm">

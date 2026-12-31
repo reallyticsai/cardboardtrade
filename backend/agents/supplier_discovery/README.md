@@ -1,7 +1,7 @@
 # Supplier Discovery
 
 > Finds new Pakistani packaging suppliers on the web and saves them as unverified leads for an admin to review. It also holds the shared database and login code used by the whole backend.
-> Last verified against code: 2026-12-29
+> Last verified against code: 2026-12-31
 
 ## What it does
 An admin starts a research job (or turns on a repeating schedule). The job searches the web through DuckDuckGo (using the SerpApi service), visits permitted supplier websites, reads company details from the pages, and saves each find as a "lead" with status "Pending Review". Nothing is trusted until a human reviews it. Leads are never invented: if a page has no proof, it is skipped.
@@ -142,6 +142,9 @@ Company names now come from schema.org, `og:site_name` or a cleaned title. Direc
 
 ## Structured fields and approval fill (2026-12-02)
 Product records take optional size, unit, board build, flute, ply, GSM and category. Stock records take optional unit, weight and CBM per 1000. Verified inventory prefers these and falls back to reading old free text. Approving a company fills blank vendor city and address only. Details: `context/supplier-workspaces.md`. Test: `tests/test_supplier_structured_fields.py`.
+
+## Clean contact details (2026-12-31)
+`contact.py` takes one clean phone, email or city when a website publishes a list or an object. `extraction.py` uses it for new finds. Records saved earlier can hold text like `['+92...']`. `extraction.clean_contacts` cleans them when the API returns them. Saved rows are not changed. Each snippet now also names its `field`. Tests: `backend/tests/test_discovery_contacts.py`.
 
 ## Supplier onboarding in Trade Ops
 

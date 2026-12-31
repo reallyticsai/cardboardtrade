@@ -1,6 +1,6 @@
 # Supplier Stock Monitor — Email workspace and RFQ hand-off
 
-> Last verified against code: 2026-11-29
+> Last verified against code: 2026-12-31
 
 ## Purpose
 A mailbox-style view for Admins ("Email & RFQ Operations"). It shows all stored messages, lets the Admin mark read, classify, draft replies, and turn an inbound email into a buyer RFQ that a human then reviews.
@@ -44,10 +44,12 @@ Creates `email_message_state` (read flag and classification) and `email_rfq_proc
 - Only inbound, non-quarantined messages can enter RFQ processing.
 - Reply drafts for RFQs require an approved extraction, and contain a reminder that price and delivery are "subject to separate verification and approval".
 - The extraction status line in `extract_rfq` has the same value on both sides of an if/else (`"Needs Review"` either way), so failures do not change the status; they are listed in the `error` field.
+- `overview` returns `channels` with one status for supplier invitation email and one for stock email. They have separate switches, so one can be live while the other is in test mode. Each is Live, Test mode, Not ready (with the missing switch names) or Off, plus the last email and its result. The names of missing switches are shown, never their values.
 - `overview` counts "outgoing" by adding stock messages and provider-accepted drafts together.
 
 ## Tests
-`backend/tests/test_email_workspace.py`: auth and health, inbox search/read/classify/draft/RFQ hand-off, quarantine blocking, filters, reconcile.
+`backend/tests/test_email_workspace.py`: auth and health, inbox search/read/classify/draft/RFQ hand-off, quarantine blocking, filters, reconcile, and the two separate email statuses.
 
 ## Change notes
+- 2026-12-31: Invitation email and stock email have separate statuses.
 - 2026-11-25: First written from the code.

@@ -12,6 +12,7 @@ from .providers import verify_account, fingerprint, SearchError, usage_status, p
 from .scheduling import schedule_status, save_schedule, research_mode
 from .workflow import record_provider_check, scheduler_runtime
 from .diagnostics import describe_job
+from .extraction import clean_contacts
 
 
 router = APIRouter(prefix='/api/v1/discovery', dependencies=[Depends(admin)])
@@ -25,7 +26,7 @@ def public_evidence():
                WHERE action='Public supplier evidence recorded' AND json_valid(detail)
                ORDER BY id DESC LIMIT 100"""
         ).fetchall()
-    return {'items': [{**json.loads(row['detail']), 'id': row['id'], 'job_id': row['job_id']}
+    return {'items': [{**clean_contacts(json.loads(row['detail'])), 'id': row['id'], 'job_id': row['job_id']}
                       for row in rows]}
 
 
@@ -124,7 +125,7 @@ def leads(q: str = Query('', max_length=200), city: str = Query('', max_length=1
     with connection() as conn:
         total = conn.execute('SELECT count(*) FROM discovery_leads WHERE ' + clause, args).fetchone()[0]
         items = conn.execute('SELECT * FROM discovery_leads WHERE ' + clause + ' ORDER BY id DESC LIMIT ? OFFSET ?', args + [page_size, (page-1)*page_size]).fetchall()
-    return {'items': [decoded(r) for r in items], 'total': total, 'page': page, 'page_size': page_size}
+    return {'items': [clean_contacts(decoded(r)) for r in items], 'total': total, 'page': page, 'page_size': page_size}
 
 
 @router.get('/leads/{lead_id}')
@@ -133,11 +134,12 @@ def detail(lead_id: int):
         lead = conn.execute('SELECT * FROM discovery_leads WHERE id=?', (lead_id,)).fetchone()
         if not lead:
             raise HTTPException(404, 'Lead not found')
-        result = decoded(lead)
-        data = dict(lead)
+        # Older records can hold a list saved as text. They are shown and compared clean; the saved row stays as it is.
+        result = clean_contacts(decoded(lead))
+        data = clean_contacts(dict(lead))
         data['domain'] = domain(data['website'])
         result['duplicate_matches'] = [m for m in matches(conn, data) if not (m['kind'] == 'lead' and m['id'] == lead_id)]
-        result['sources'] = [decoded(r) for r in conn.execute('SELECT * FROM discovery_sources WHERE lead_id=? ORDER BY id DESC', (lead_id,))]
+        result['sources'] = [clean_contacts(decoded(r)) for r in conn.execute('SELECT * FROM discovery_sources WHERE lead_id=? ORDER BY id DESC', (lead_id,))]
         result['history'] = [dict(r) for r in conn.execute('SELECT * FROM discovery_activity WHERE lead_id=? ORDER BY id DESC', (lead_id,))]
         result['research'] = [dict(r) for r in conn.execute('SELECT * FROM discovery_attempts WHERE lead_id=? ORDER BY id DESC', (lead_id,))]
     return result

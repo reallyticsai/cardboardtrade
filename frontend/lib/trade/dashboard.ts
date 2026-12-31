@@ -353,15 +353,15 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
     sub: activeVendors != null ? `${activeVendors} active supplier records` : undefined,
     why: `${prospects ?? "Some"} supplier records are still "prospect". A supplier counts as verified only after an admin approves its company details and documents.`, next: { label: "Open Verification Center", href: "/console/verification" } });
   add({ group: "Suppliers", key: "registered", label: "Registered supplier accounts", value: provNum("registered"), href: "/console/vendors", adminOnly: true,
-    why: "Nobody has accepted an invitation and verified an email address in the supplier portal.", next: { label: "Send an invitation", href: "/console/supplier-invitations/new" } });
+    why: "Nobody has accepted an invitation and verified an email address in the supplier portal.", next: { label: "Send an invitation", href: "/console/verification/suppliers" } });
   add({ group: "Suppliers", key: "pending-reviews", label: "Pending verification reviews", value: provNum("pending_approvals"), href: "/console/verification?status=pending", adminOnly: true,
     sub: provNum("pending_company") != null ? `${provNum("pending_company")} company reviews` : undefined,
-    why: "Suppliers have not submitted anything for review yet. Reviews appear after a supplier registers and sends company, document or product details.", next: { label: "Open invitations", href: "/console/supplier-invitations" } });
-  add({ group: "Suppliers", key: "inv-sent", label: "Invitations sent", value: provNum("invitations_sent"), href: "/console/supplier-invitations", adminOnly: true,
-    why: "No invitation has been sent. Invitations are sent by an admin from the supplier page.", next: { label: "Invite a supplier", href: "/console/supplier-invitations/new" } });
-  add({ group: "Suppliers", key: "inv-accepted", label: "Invitations accepted", value: provNum("invitations_accepted"), href: "/console/supplier-invitations", adminOnly: true,
+    why: "Suppliers have not submitted anything for review yet. Reviews appear after a supplier registers and sends company, document or product details.", next: { label: "Open invitations", href: "/console/verification/suppliers" } });
+  add({ group: "Suppliers", key: "inv-sent", label: "Invitations sent", value: provNum("invitations_sent"), href: "/console/verification/suppliers", adminOnly: true,
+    why: "No invitation has been sent. Invitations are sent by an admin from the supplier page.", next: { label: "Invite a supplier", href: "/console/verification/suppliers" } });
+  add({ group: "Suppliers", key: "inv-accepted", label: "Invitations accepted", value: provNum("invitations_accepted"), href: "/console/verification/suppliers", adminOnly: true,
     sub: provNum("invitations_sent") != null ? `of ${provNum("invitations_sent")} sent` : undefined,
-    why: provNum("invitations_sent") === 0 ? "No invitation has been sent, so none can be accepted." : "Invitations are out, but no supplier has used the link yet.", next: { label: "Open invitations", href: "/console/supplier-invitations" } });
+    why: provNum("invitations_sent") === 0 ? "No invitation has been sent, so none can be accepted." : "Invitations are out, but no supplier has used the link yet.", next: { label: "Open invitations", href: "/console/verification/suppliers" } });
   add({ group: "Inventory", key: "products", label: "Approved products", value: provNum("approved_products"), href: "/console/verification?kind=product&status=approved", adminOnly: true,
     sub: catalogAwaiting != null ? `${catalogAwaiting} catalog rows waiting for review` : undefined,
     why: catalogAwaiting ? `${catalogAwaiting} imported catalog rows are waiting for review. Nothing becomes a product until an admin approves it.` : "No catalog has been imported or approved yet.", next: { label: catalogAwaiting ? "Review catalog rows" : "Import a catalog", href: "/console/admin/agents/supplier-catalog" } });
@@ -487,7 +487,7 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
     { label: "AI-checked", unit: "leads", value: aiTotal, href: "/console/admin/agents/supplier-qualification", note: aiPending != null ? `${aiPending} waiting for admin` : undefined, source: "qualification_jobs (latest check per lead)" },
     { label: "Admin-reviewed", unit: "leads", value: adminReviewed, href: "/console/admin/agents/supplier-qualification", source: "qualification_jobs.review_status" },
     { label: "Active suppliers", unit: "suppliers", value: activeVendors, href: "/console/vendors?status=active", source: "vendors.status = active" },
-    { label: "Invited", unit: "invitations", value: provNum("invitations_sent"), href: "/console/supplier-invitations", source: "supplier portal summary" },
+    { label: "Invited", unit: "invitations", value: provNum("invitations_sent"), href: "/console/verification/suppliers", source: "supplier portal summary" },
     { label: "Registered", unit: "accounts", value: provNum("registered"), href: "/console/vendors", source: "supplier portal summary" },
     { label: "Company and documents approved", unit: "suppliers", value: provNum("verified_suppliers"), href: "/console/verification?kind=company&status=approved", source: "supplier portal summary" },
     { label: "Products approved", unit: "products", value: provNum("approved_products"), href: "/console/verification?kind=product&status=approved", source: "supplier portal summary" },

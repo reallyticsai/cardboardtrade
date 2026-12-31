@@ -31,14 +31,16 @@ await check('Admin opens live Agent #2 and evaluates Agent #1 supplier evidence'
   await page.getByRole('button', { name: 'Evaluate Now' }).click();
   await page.getByRole('button', { name: 'QA Fixture Packaging', exact: true }).waitFor();
   await page.getByRole('button', { name: 'QA Fixture Packaging', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Supplier evaluation details' });
+  const dialog = page.getByRole('dialog', { name: 'QA Fixture Packaging' });
   await dialog.getByText('AI analysis unavailable', { exact: true }).waitFor();
-  await dialog.getByText('Evidence sources (1)', { exact: true }).click();
+  await dialog.getByRole('tab', { name: 'Evidence' }).click();
+  await dialog.getByRole('heading', { name: 'Sources (1)' }).waitFor();
   await dialog.getByText('Supplier claim', { exact: true }).waitFor();
   await page.screenshot({ path: path.join(directory, 'verification-desktop.png'), fullPage: true });
   await dialog.getByLabel('Review note').fill('QA reviewed source evidence, documents still required.');
-  await dialog.getByRole('button', { name: 'Documents Requested', exact: true }).click();
-  await dialog.getByRole('heading', { name: /Admin review · Documents Requested/ }).waitFor();
+  await dialog.getByRole('button', { name: 'Documents requested', exact: true }).click();
+  await dialog.getByRole('tab', { name: 'History' }).click();
+  await dialog.getByText('Admin review: Documents Requested').waitFor();
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 });
 await check('Market tab shows honest empty data and completes source research', async () => {

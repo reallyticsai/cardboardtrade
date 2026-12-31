@@ -9,7 +9,7 @@ import LeadsChart, { leadRows } from "@/components/console/dashboard/LeadsChart"
 import KpiGrid from "@/components/console/dashboard/KpiGrid";
 import ReportTabs from "@/components/console/dashboard/ReportTabs";
 import { EmailActivity, InventoryOverview, MoneyPanel, Providers, Tasks, Verification } from "@/components/console/dashboard/Sections";
-import { PageHead, fmtLahore } from "@/components/console/ui";
+import { PageHead, fmtDateTime } from "@/components/console/ui";
 
 export const metadata = { title: "Full report" };
 
@@ -28,7 +28,7 @@ export default async function FullReport() {
   const numbers = (tab: string) => <KpiGrid label={`${tab} numbers`} kpis={dash.kpis.filter((k) => tabOf(k) === tab)} />;
 
   const activity: Record<string, Cell>[] = dash.activity.map((a) => ({
-    when: { text: fmtLahore(a.at), sort: a.at.includes("T") ? a.at : a.at.replace(" ", "T") + "Z" },
+    when: { text: fmtDateTime(a.at), sort: a.at.includes("T") ? a.at : a.at.replace(" ", "T") + "Z" },
     what: { text: a.text, href: a.href && (admin || locate(user.role, a.href.split("?")[0], new URLSearchParams(a.href.split("?")[1]))) ? a.href : undefined },
     source: a.source,
   }));
@@ -36,7 +36,7 @@ export default async function FullReport() {
   const runs: Record<string, Cell>[] = (dash.executions ?? []).map((r) => ({
     agent: { text: r.agent, href: r.href, note: r.what },
     day: n(r.last24), week: n(r.last7), total: n(r.total), failed: n(r.failed, true),
-    last: { text: r.last ? fmtLahore(r.last) : r.total == null ? "Could not be read" : "never", sort: r.last ?? "" },
+    last: { text: r.last ? fmtDateTime(r.last) : r.total == null ? "Could not be read" : "never", sort: r.last ?? "" },
   }));
   const countries = dash.buyerCountries ?? [], weeks = dash.runWeeks ?? [];
   const inCard = "[&_td:first-child]:!pl-5 [&_th:first-child]:!pl-5 [&>div>div:first-child]:!px-5 [&_nav]:!px-5"; // lines the table up with the card title
@@ -91,7 +91,7 @@ export default async function FullReport() {
   ];
   return (
     <>
-      <PageHead title="Full report" sub={`All numbers behind the dashboard, as of ${fmtLahore(dash.generatedAt)}.`} />
+      <PageHead title="Full report" sub={`All numbers behind the dashboard, as of ${fmtDateTime(dash.generatedAt)}.`} />
       <ReportTabs panels={panels} />
     </>
   );

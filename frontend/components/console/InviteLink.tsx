@@ -21,7 +21,7 @@ export default function InviteLink({ action, linkLabel, children }: {
   }
   return <form action={issue} className="grid justify-items-start gap-2">
     {children}
-    <button className="btn btn-line !h-9 !px-3" disabled={pending}>Create invitation link</button>
+    <button className="btn !h-9 !px-3 border border-line bg-paper text-sm hover:bg-bone" disabled={pending}>Create invitation link</button>
     {state.error && <Notice tone="bad">{state.error}</Notice>}
   </form>;
 }

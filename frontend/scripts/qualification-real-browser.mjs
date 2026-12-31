@@ -34,10 +34,10 @@ try {
   await page.goto('http://localhost:3013/console/admin/agents/supplier-qualification');
   await page.getByRole('button', { name: 'Corruboard Industries', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Corruboard Industries', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Supplier evaluation details' });
+  const dialog = page.getByRole('dialog', { name: 'Corruboard Industries' });
   await dialog.getByText('AI analysis unavailable', { exact: true }).waitFor();
   await dialog.getByText(/2 independently supported categories/).waitFor();
-  await dialog.getByText(/Evidence sources \(/).click();
+  await dialog.getByRole('tab', { name: 'Evidence' }).click();
   await dialog.locator('a[href="https://www.urdupoint.com/business/directory/detail/corruboard-industries-98136.html"]').last().waitFor();
   await page.screenshot({ path: path.join(root, `deliverables/agent2-real-supplier-${phase}.png`), fullPage: true });
   result.checks.push('Supplier tab displays real independent sources, dates, limited corroboration and AI failure');

@@ -1,7 +1,7 @@
 # Console pages and API routes
 
 > Every page under `/console` and every proxy under `/api/console`.
-> Last verified against code: 2026-12-29 (console home and full report, D-044; earlier: menu and page regrouping, D-042; earlier: console shell, overview, AI Control Center, uploads, users reworked 2026-12-01; buyer market labels, pricing policy view and Retry buttons updated 2026-12-02)
+> Last verified against code: 2026-12-31 (section name above the tabs, one supplier form, detail panels, D-046; earlier: console home and full report, D-044; earlier: menu and page regrouping, D-042; earlier: console shell, overview, AI Control Center, uploads, users reworked 2026-12-01; buyer market labels, pricing policy view and Retry buttons updated 2026-12-02)
 
 ## What it does
 This is the staff console. Staff sign in, manage stock lists, buyers and email sendouts, and open the AI agent dashboards.
@@ -10,7 +10,7 @@ This is the staff console. Staff sign in, manage stock lists, buyers and email s
 `app/console/(app)/layout.tsx` calls `requireUser()` from `lib/trade/auth.ts`. With no valid session it redirects to `/console/login`. Many admin pages call `requireUser("admin")`. A sales user is then sent to `/console?denied=1`. The layout is `force-dynamic`. It also shows a banner when the data folder name starts with `.qa-` (a QA copy of the database). `/console/login` is outside the `(app)` group, so it needs no sign-in.
 
 ## Menu (2026-12-27, D-042)
-The sidebar has Dashboard plus seven sections. Each section shows its pages as tabs at the top. The owner prefers this to a menu that opens inside the sidebar (2026-12-29), so keep it. The whole menu is one file, `lib/trade/navigation.ts`, used by `Sidebar.tsx` and `SectionNav.tsx`. To add a page, add it there.
+The sidebar has Dashboard plus seven sections. Every page starts with the section name, then the tabs of that section, then one line with the description and the buttons (one main button, the rest under "More"). The owner prefers this to a menu that opens inside the sidebar (2026-12-29), so keep it. The whole menu is one file, `lib/trade/navigation.ts`, used by `Sidebar.tsx` and `SectionNav.tsx`. To add a page, add it there. `owns` lists pages with another address that belong to a tab.
 
 | Section | Tabs |
 |---|---|
@@ -138,7 +138,8 @@ Outside this folder: `app/api/request/route.ts` takes the public enquiry form.
 | Route | Purpose |
 |---|---|
 | `/console/supplier-enquiries`, `/[id]` | Public applications: list, duplicate check, reviewer, notes, approve or reject |
-| `/console/supplier-invitations`, `/new`, `/[id]` | Eligible suppliers, preview and send, resend, revoke, delivery history |
+| `/console/verification/suppliers` | Supplier access: the one form to add and invite a supplier, each supplier once with status, last invitation and actions, suppliers ready to invite, and the invitation history (closed until opened) |
+| `/console/supplier-invitations/[id]` | Full delivery history of one invitation. The old list, `/new` and `/console/vendors/onboarding` redirect to Supplier access |
 | `/console/verification`, `/[id]` | Verification queue and evidence page with approve, correction, reject |
 | `/console/verified-inventory`, `/[id]` | Verified, current ready stock and lot detail |
 | `/console/vendors`, `/[id]` | Supplier directory and profile (sales users see a basic list) |

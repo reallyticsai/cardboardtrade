@@ -1,6 +1,6 @@
 # Supplier Stock Monitor — Resend mail and webhooks
 
-> Last verified against code: 2026-11-29
+> Last verified against code: 2026-12-31
 
 ## Purpose
 Resend is the outside email service. This part sends enquiries through it (or to a local test folder), receives supplier replies, and learns about delivery results through a webhook.
@@ -12,13 +12,13 @@ Resend is the outside email service. This part sends enquiries through it (or to
 3. Only HTTP 200 or 201 with a valid id counts as accepted. Other results become errors. Network errors and bad answers mean "acceptance uncertain".
 
 **Receiving (webhook)**
-1. Resend calls POST `/api/v1/stock-hooks/resend`. This route has no login. It relies on the signature.
+1. Resend calls POST `/api/v1/stock-hooks/resend` on the public website. The backend is not public, so the website route `frontend/app/api/v1/stock-hooks/resend/route.ts` passes the call on (`frontend/lib/trade/webhook-forward.ts`). It sends the exact bytes and only the content type and the three signature headers, refuses more than 256 KB (413) or a call without signature headers (401), and returns the backend's status. The backend route has no login. It relies on the signature.
 2. If `STOCK_WEBHOOK_SECRET` is not set, it returns 503.
 3. The signature is checked (see below). A bad signature gives 401.
 4. The body must be JSON with a `type` and `data.email_id` (letters, digits, dashes). Otherwise 400.
 5. If the same event id was already stored in `stock_delivery_events`, it replies `duplicate` and does nothing.
 6. For `email.received`: inbound must be enabled. The module then fetches the full email from Resend (webhooks carry only metadata), runs `communications.ingest`, records the event, and fetches attachments (see attachments.md).
-7. For delivery events (`email.sent`, `delivered`, `delivery_delayed`, `bounced`, `complained`, `failed`): the event id is stored, and the matching outgoing message (found by provider id) gets a new status. Bounce, complaint or failure marks the contact "do not contact", sets the request to "Delivery Failed", and cancels unsent follow-ups. Old positive events cannot overwrite a failure status.
+7. For delivery events (`email.sent`, `delivered`, `delivery_delayed`, `bounced`, `complained`, `failed`): the event id is stored, and the matching outgoing message (found by provider id) gets a new status. Bounce, complaint or failure marks the contact "do not contact", sets the request to "Delivery Failed", and cancels unsent follow-ups. Old positive events cannot overwrite a failure status. The same events update supplier invitations (`supplier_access_tokens`), so Supplier access shows delivered, delayed or failed.
 8. Free-form drafts do not get their status changed here. Their delivery result is read later from `stock_delivery_events` by `drafts.delivery_evidence`.
 
 ## Webhook signature check (`mail.verify_webhook`)
@@ -59,7 +59,8 @@ Writes `stock_messages`, `stock_delivery_events` (id, provider id, kind, hash of
 - Event types not in the status list (for example `email.suppressed`) are stored in the event table but do not change any message.
 
 ## Tests
-`backend/tests/test_resend_integration.py` covers signatures, malformed events, duplicate events, forged headers, HTML-only mail and quarantine. Webhook timestamp expiry specifically: unclear whether tested.
+`backend/tests/test_resend_integration.py` covers signatures, malformed events, duplicate events, forged headers, HTML-only mail and quarantine. `test_supplier_workspace_flow.py` covers invitations: a right signature marks the invitation delivered; a wrong signature, a changed body, an old timestamp and missing headers change nothing. `frontend/scripts/webhook-time.test.mjs` covers the website route.
 
 ## Change notes
+- 2026-12-31: Public website route added. Before this, the public site answered 404, so no delivery status arrived. Server steps: [RESEND_WEBHOOK.md](../../../../deploy/aws/RESEND_WEBHOOK.md).
 - 2026-11-25: First written from the code.

@@ -139,14 +139,14 @@ try {
   await check("text in a link cannot pretend to be a message from us", async () => {
     const lie = "Pay to account 0000 today";
     for (const url of ["/console/buyers?saveError=", "/console/admin/users?saveError=", "/console/vendors?saveError=", "/console/admin/pricing?saveError=",
-      "/console/uploads/new?error=failed&reason=", "/console/supplier-invitations?ok=", "/console/buyer-conversations/access?err="]) {
+      "/console/uploads/new?error=failed&reason=", "/console/verification/suppliers?ok=", "/console/buyer-conversations/access?err="]) {
       await admin.page.goto(base + url + encodeURIComponent(lie));
       assert.ok(!(await admin.page.locator("main").innerText()).includes(lie), url);
     }
   });
   const script = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
   await check("script text saved in a form is shown as plain text", async () => {
-    await admin.page.goto(`${base}/console/vendors?add=1`);
+    await admin.page.goto(`${base}/console/verification/suppliers`);
     const vendor = db.prepare("INSERT INTO vendors(code,name,city,website,sources,notes) VALUES(?,?,?,?,?,?)")
       .run(`QA-${run}`, script, "Lahore", "javascript:alert(3)", JSON.stringify(["javascript:alert(4)", "https://example.test/ok"]), script).lastInsertRowid;
     await admin.page.goto(`${base}/console/vendors/${vendor}`);

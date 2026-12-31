@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, startTransition, useCallback, useEffect, useState } from "react";
-import { PageHead, Panel } from "./ui";
+import { PageHead, Pager, Panel, fmtDateTime } from "./ui";
 import AgentConnectionBadge from "./AgentConnectionBadge";
 import { TabBar, useUrlTab } from "./Tabs";
 
@@ -188,11 +188,11 @@ export default function OperationsDashboard({ agent }: { agent: Agent }) {
         <button className="btn btn-line" disabled={busy || !summary}>Evaluate quote</button>
       </form>}
       {history && dataset && <>
-        {!tab.endsWith("History") && tab !== "Pending Approval" && <label>Outcome <select value={filter} onChange={event => {setFilter(event.target.value); setPage(1);}}><option value="">All</option>{["Allow","Block","Needs Review","Warning"].map(outcome => <option key={outcome}>{outcome}</option>)}</select></label>}
+        {!tab.endsWith("History") && tab !== "Pending Approval" && <label className="block w-48 text-sm">Outcome <select className="field" value={filter} onChange={event => {setFilter(event.target.value); setPage(1);}}><option value="">All</option>{["Allow","Block","Needs Review","Warning"].map(outcome => <option key={outcome}>{outcome}</option>)}</select></label>}
         {rows.length === 0 && <p>No entries on this page.</p>}
         {rows.map(row => <article key={row.id} className="space-y-2 rounded-lg border border-line p-4">
           <h2 className="font-semibold">#{row.id} {row.source_ref ?? row.action} {row.result?.decision}</h2>
-          <p className="break-words text-sm text-stone">{row.created_at} · Policy {row.policy_id ?? "pending setup"} {row.correlation_id && `· ${row.correlation_id}`}</p>
+          <p className="break-words text-sm text-stone">{fmtDateTime(row.created_at)} · Policy {row.policy_id ?? "pending setup"} {row.correlation_id && `· ${row.correlation_id}`}</p>
           {row.result?.findings.map((finding, index) => <p key={index}>{finding.code.replaceAll("_", " ")} · {finding.outcome} {finding.source_ref} {finding.reasons?.join(". ")}</p>)}
           {row.result?.calculation && <dl className="grid gap-2 sm:grid-cols-2">{Object.entries(row.result.calculation).map(([key, amount]) => <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd className="break-all font-semibold">{amount ?? "Undefined"}</dd></div>)}</dl>}
           {row.review_action && <p>Review decision {row.review_action}</p>}
@@ -208,17 +208,17 @@ export default function OperationsDashboard({ agent }: { agent: Agent }) {
               <TextField label="Email draft revision" name="draft_revision" type="number" required />
               <button className="btn btn-line" disabled={busy}>Bind exact email revision</button>
             </form>}
-          {row.result?.decision === "Needs Review" && !row.review_action && !row.source_ref?.startsWith("quote-authorization:") && <form className="flex flex-wrap gap-2" onSubmit={event => {
+          {row.result?.decision === "Needs Review" && !row.review_action && !row.source_ref?.startsWith("quote-authorization:") && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
             void submit(`evaluations/${row.id}/review`, {reason: value(form, "reason"), action: value(form, "action")});
           }}>
-            <label>Decision <select name="action"><option>Approve</option><option>Reject</option></select></label>
-            <label>Reason <input name="reason" minLength={8} maxLength={500} required /></label>
+            <label>Decision <select className="field" name="action"><option>Approve</option><option>Reject</option></select></label>
+            <label>Reason <input className="field" name="reason" minLength={8} maxLength={500} required /></label>
             <button className="btn btn-line" disabled={busy}>Record decision</button>
           </form>}
         </article>)}
-        <div className="flex items-center gap-3"><button className="btn btn-line" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page}</span><button className="btn btn-line" disabled={page * 20 >= dataset.total} onClick={() => setPage(page + 1)}>Next</button></div>
+        <Pager page={page} total={dataset.total} unit="entries" onPage={setPage} className="" />
       </>}
     </Panel>
     </section>

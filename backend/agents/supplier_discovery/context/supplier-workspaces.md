@@ -1,6 +1,6 @@
 # Supplier workspaces (admin)
 
-> Last verified against code: 2026-12-02
+> Last verified against code: 2026-12-31
 
 ## What it does
 Admin pages for the supplier side: enquiries, invitations, verification, verified inventory, directory and supplier profile. The pages call the backend through `frontend/lib/trade/supplier-workspace.ts`. If the backend fails, the page shows the real status and reason with a Retry link, never an empty list.
@@ -27,9 +27,14 @@ Decisions still go through `POST /admin/vendors/{id}/review`. That keeps the Ope
 
 ## Rules worth knowing
 - Invitation states: pending, test only (mock mode, nothing was emailed), sent, delivered, delayed, failed, accepted, expired, revoked. Resend revokes the previous link.
-- On Supplier access, "Create supplier and send invitation" saves the supplier and then emails the invitation. The click itself is the live-send confirmation there. If the email fails, the supplier stays saved, the page says why, and a link can be shared by hand.
+- Supplier access (`/console/verification/suppliers`) is the only place to add and invite a supplier (D-046). `?vendor=<id>` fills the form from an existing supplier and `?lead=<id>` from a discovery lead (admins only). `POST /admin/managed-suppliers` takes `vendor_id` or `lead_id`, so no second supplier is made. "Save without inviting" adds a supplier with only a name (admins only).
+- One click sends. The result shows on the same page: sent, test mode, or not sent with the reason, and "Send again". `portal.failure_text` turns a provider error into safe words. It never shows the key, the link or the provider's own text.
+- A new email cancels the older link only after the email was accepted. If sending fails, the link the supplier already has still works. "Send again" also works after a network failure. A second send within two minutes of one that is still going out is refused.
+- Each supplier is on the page once, with its status, last invitation and actions. "Ready to invite" lists only suppliers who can be invited now and is hidden when empty. Everyone else is under "Supplier accounts", with the reason if they cannot be invited yet. `GET /admin/managed-suppliers` returns `invitation_at`, `invitation_state` and `blocker` for this. `GET /admin/invitations/eligible` lists a supplier once, even with several approved applications.
+- Delivered, delayed and failed come from the Resend webhook ([resend-mail-webhooks.md](../../supplier_stock_monitor/context/resend-mail-webhooks.md)).
+- The invitation history is at the bottom of Supplier access, closed until opened, for admins only. `/console/supplier-invitations`, `/new` and `/console/vendors/onboarding` redirect. `/console/supplier-invitations/<id>` still shows the full delivery history.
 - Who can be invited is decided in one place, `portal.invite_blockers` (D-007). An admin approval and evidence of a Pakistani location are both needed. Both send endpoints and the preview use it.
-- Delivery: `SUPPLIER_EMAIL_MODE` unset with `STOCK_EMAIL_MODE=mock` writes a `.eml` into `outbox/stock-monitor` next to the database. `test` skips delivery. `resend` is the only live mode and needs SEND LIVE per send. It has its own switches, so stock emails can stay in mock mode: `SUPPLIER_LIVE_SEND_AUTHORIZATION=authorized`, `STOCK_RESEND_DOMAIN_VERIFIED=true` and `RESEND_API_KEY` as a process variable. They work with `CARDBOARD_DISABLE_PROVIDERS=1`. If one is missing, the send is refused with the reason and the old link keeps working.
+- Delivery: `SUPPLIER_EMAIL_MODE` unset with `STOCK_EMAIL_MODE=mock` writes a `.eml` into `outbox/stock-monitor` next to the database. `test` skips delivery. `resend` is the only live mode. The backend still asks for SEND LIVE with each send, and the console adds it when an admin clicks the button, so nobody types it. It has its own switches, so stock emails can stay in mock mode: `SUPPLIER_LIVE_SEND_AUTHORIZATION=authorized`, `STOCK_RESEND_DOMAIN_VERIFIED=true` and `RESEND_API_KEY` as a process variable. They work with `CARDBOARD_DISABLE_PROVIDERS=1`. If one is missing, the send is refused with the reason and the old link keeps working.
 - Verified stock means (`portal.eligible_stock`, D-006): the company and a document approved by an admin, the product and the stock lot approved, approval matches the current company and product versions, a verified email, a non-suspended account, a Pakistani facility address, ready stock, quantity and price above zero, price valid today, confirmed in the last 7 days.
 - The directory loads all suppliers and filters in Python. That is fine for hundreds of suppliers; move to SQL paging if it grows to many thousands.
 - Table `supplier_review_assignments` is new. Run `python -m agents.supplier_discovery.portal_migration --database <trade.db>` once. Without it the queue works and assignment returns a clear 503.

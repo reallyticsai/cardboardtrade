@@ -9,7 +9,7 @@ export default function Banner({ title, sub, children }: { title: string; sub: R
         <div className="absolute inset-0 bg-gradient-to-r from-ink/90 via-ink/75 to-ink/45" />
       </div>
       <div className="relative min-w-0">
-        <h1 className="text-[1.5rem] leading-tight sm:text-[1.75rem]">{title}</h1>
+        <h2 className="text-[1.5rem] leading-tight sm:text-[1.75rem]">{title}</h2>
         <p className="mt-1.5 text-[13px] text-white/80 sm:text-sm">{sub}</p>
       </div>
       {children && <div className="relative shrink-0">{children}</div>}

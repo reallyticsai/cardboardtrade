@@ -52,11 +52,26 @@
   .field:focus { border-color: var(--color-ink); outline: none; box-shadow: 0 0 0 3px rgba(227,91,44,.18); }
   .field-label { display: block; font-size: .8rem; font-weight: 500; color: var(--color-ink); margin-bottom: .4rem; }
 
+  /* Console: everything you click or type in is 40px high, so buttons, boxes and lists in one row always line up.
+     Only small buttons inside tables and cards stay lower (!h-9). */
+  :where(.console) .btn { height: 40px; padding-inline: 1rem; font-size: .875rem; border: 1px solid var(--color-line); justify-self: start; }
+  :where(.console) .btn:disabled { opacity: .45; cursor: not-allowed; }
+  :where(.console) .btn:is(.btn-ink, .btn-accent) { border-color: transparent; }
+  :where(.console) .btn.btn-line { border-color: currentColor; }
+  :where(.console) :is(.field, select, input:not([type="checkbox"], [type="radio"], [type="file"])) { min-height: 40px; }
+  :where(.console) .field { padding: .45rem .75rem; font-size: .875rem; }
+  :where(.console) label > .field { display: block; }
+  /* Our own arrow: the browser's sits against the edge. "important" because pages set their own side padding. */
+  :where(.console) select:not([multiple]) { appearance: none; padding-right: 2.1rem !important; background-repeat: no-repeat; background-position: right .7rem center; background-size: .85rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2362666d' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+
   .rule { border-top: 1px solid var(--color-line); }
   .rule-dark { border-top: 1px solid rgba(255,255,255,.12); }
 }
 
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+/* A row that scrolls sideways cuts off what is drawn outside it, so the focus line of a tab goes inside the tab. */
+nav .overflow-x-auto :focus-visible, :is(nav, [role="tablist"]).overflow-x-auto :focus-visible { outline-offset: -2px; }
 a, button, [role="tab"], summary, label[for] { cursor: pointer; }
 
 @keyframes marquee-x { from { transform: translateX(0); } to { transform: translateX(-50%); } }

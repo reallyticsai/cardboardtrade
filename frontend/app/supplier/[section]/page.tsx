@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import type { SupplierChecklist } from "@/lib/trade/supplier-checklist";
 import { readNotice, sealNotice } from "@/lib/trade/notice";
 import { portal, supplierCookie } from "@/lib/trade/supplier-portal";
+import { fmtDate } from "@/lib/trade/time";
 
 export const metadata = { title: "Private workspace | Cardboard Package", referrer: "no-referrer", robots: { index: false, follow: false } };
 
@@ -215,7 +216,7 @@ export default async function SupplierPage({ params, searchParams }: {
         <h2 className="font-semibold">Version history for {current.payload.title}</h2>
         {!revisionResponse?.ok ? <p role="alert">History could not be loaded.</p> : <ol className="mt-3 grid gap-2">{revisions.map((revision) =>
           <li key={revision.id} className="border-t border-line py-2 text-sm">
-            <time dateTime={revision.created_at}>{revision.created_at.slice(0, 10)}</time> · {revision.payload.title} · {revision.decision ?? "Pending review"}
+            <time dateTime={revision.created_at}>{fmtDate(revision.created_at)}</time> · {revision.payload.title} · {revision.decision ?? "Pending review"}
             {current.kind === "stock" && <span> · {revision.payload.quantity} {revision.payload.unit ?? "pieces"} · {revision.payload.price} {revision.payload.currency} · Valid through {revision.payload.valid_until}</span>}
             {current.kind === "product" && <span> · {[revision.payload.category, revision.payload.material,
               revision.payload.length_mm && revision.payload.width_mm && revision.payload.height_mm

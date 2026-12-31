@@ -7,6 +7,7 @@ from .workflow import execute, live_enabled
 from .providers import searxng_endpoint
 from .candidates import from_evidence
 from .management import Settings
+from agents.supplier_discovery.extraction import clean_contacts
 from agents.supplier_discovery.providers import configuration as provider_configuration, usage_status as provider_usage
 
 from core.auth import require_console
@@ -57,7 +58,7 @@ def leads(q:str=Query('',max_length=200),status:str='',country:str='',industry:s
         if status: where.append('status=?'); args.append(status)
         order={'newest':'id DESC','company':'company COLLATE NOCASE,id','status':'status,id DESC'}[sort]
         clause=' AND '.join(where); total=c.execute('SELECT count(*) FROM buyer_discovery_leads WHERE '+clause,args).fetchone()[0]; rows=c.execute('SELECT * FROM buyer_discovery_leads WHERE '+clause+' ORDER BY '+order+' LIMIT 20 OFFSET ?',args+[(page-1)*20]).fetchall()
-    return {'items':[decoded(r) for r in rows],'total':total,'page':page}
+    return {'items':[clean_contacts(decoded(r)) for r in rows],'total':total,'page':page}
 @router.get('/jobs')
 def jobs():
     with connection() as c:
@@ -69,7 +70,7 @@ def lead_detail(lead_id:int):
     with connection() as c:
         row=c.execute('SELECT * FROM buyer_discovery_leads WHERE id=?',(lead_id,)).fetchone()
         if not row:raise HTTPException(404,'Lead not found')
-        return {'lead':decoded(row),'sources':[{**dict(r),'evidence':json.loads(r['evidence'])} for r in c.execute('SELECT * FROM buyer_discovery_sources WHERE lead_id=?',(lead_id,))],'activity':[dict(r) for r in c.execute('SELECT * FROM buyer_discovery_activity WHERE lead_id=? ORDER BY id DESC',(lead_id,))]}
+        return {'lead':clean_contacts(decoded(row)),'sources':[{**dict(r),'evidence':clean_contacts(json.loads(r['evidence']))} for r in c.execute('SELECT * FROM buyer_discovery_sources WHERE lead_id=?',(lead_id,))],'activity':[dict(r) for r in c.execute('SELECT * FROM buyer_discovery_activity WHERE lead_id=? ORDER BY id DESC',(lead_id,))]}
 
 @router.post('/preview')
 def preflight(p:Research):

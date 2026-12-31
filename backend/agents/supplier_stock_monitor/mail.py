@@ -44,6 +44,15 @@ def supplier_access_blockers():
     return [reason for ok, reason in checks if not ok]
 
 
+def stock_blockers():
+    """What still stops real stock emails: the same switches as live_ready in config()."""
+    checks = [(os.getenv('STOCK_ENVIRONMENT') == 'production', 'STOCK_ENVIRONMENT is not production'),
+              (os.getenv('STOCK_RESEND_DOMAIN_VERIFIED') == 'true', 'STOCK_RESEND_DOMAIN_VERIFIED is not true'),
+              (os.getenv('STOCK_LIVE_SEND_AUTHORIZATION') == 'authorized', 'STOCK_LIVE_SEND_AUTHORIZATION is not set to authorized'),
+              (bool(resend_key()), 'RESEND_API_KEY is missing or outside services are turned off')]
+    return [reason for ok, reason in checks if not ok]
+
+
 class ProviderError(ValueError):
     """Only locally constructed, credential-free provider diagnostics."""
 

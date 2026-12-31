@@ -7,12 +7,9 @@ import { AGENTS } from "@/lib/trade/agents";
 import { buildStatus, fetchAgent, fetchPlatform, type AgentStatus, type Platform } from "@/lib/trade/agent-status";
 import { SECTIONS } from "@/lib/trade/navigation";
 import { Panel, Pill } from "./ui";
-import { TabBar } from "./Tabs";
 
 const groups = [{ name: "Supplier", group: "Supplier agents" }, { name: "Buyer", group: "Buyer agents" }, { name: "Operations", group: "Shared operations" }] as const;
 type Category = typeof groups[number]["name"];
-const groupNames = groups.map((group) => group.name);
-const groupLabels = Object.fromEntries(groups.map((g) => [g.name, `${g.name} (${AGENTS.filter((a) => a.group === g.group).length})`]));
 
 /** The other menu section that also lists this agent as a tab, if any. */
 const alsoUnder = (id: string) => SECTIONS.find((section) => section.id !== "ai" && section.tabs.some((t) => t.href === `/console/admin/agents/${id}`))?.label;
@@ -23,7 +20,7 @@ function categoryFromQuery(value?: string): Category {
 }
 
 export default function AgentOverview({ initialCategory }: { initialCategory?: string }) {
-  const [tab, setTab] = useState<Category>(() => categoryFromQuery(initialCategory));
+  const tab = categoryFromQuery(initialCategory); // the section tabs above change it
   const [statuses, setStatuses] = useState<Record<string, AgentStatus>>({});
   const [platform, setPlatform] = useState<Platform | undefined>(undefined);
   const [tick, setTick] = useState(0);
@@ -42,17 +39,10 @@ export default function AgentOverview({ initialCategory }: { initialCategory?: s
     return () => { live = false; };
   }, [tick]);
 
-  const openGroup = (next: Category) => {
-    setTab(next);
-    const url = new URL(window.location.href);
-    url.searchParams.set("category", next.toLowerCase());
-    window.history.replaceState(null, "", url);
-  };
-
   const backend = platform === undefined ? null : platform?.health;
   const selected = groups.find((group) => group.name === tab)!;
   return <>
-    <Panel className="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <Panel className="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3 sm:flex-nowrap">
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <span className="label-mono text-stone">Backend</span>
         {backend === null ? <Pill tone="muted">Checking</Pill>
@@ -60,10 +50,9 @@ export default function AgentOverview({ initialCategory }: { initialCategory?: s
           : <Pill tone="bad">{backend && backend.reachable ? `Error ${backend.status}` : "Not reachable"}</Pill>}
         <span className="text-xs text-stone">Reachable only means the website can talk to the backend. Each card below says separately whether the agent is set up and whether it has run.</span>
       </div>
-      <button type="button" onClick={() => { setStatuses({}); setTick((t) => t + 1); }} className="btn btn-line !h-9 gap-1.5 text-sm"><RefreshCw className="size-3.5" aria-hidden />Refresh all</button>
+      <button type="button" onClick={() => { setStatuses({}); setTick((t) => t + 1); }} className="btn btn-line shrink-0"><RefreshCw className="size-3.5" aria-hidden />Refresh all</button>
     </Panel>
-    <TabBar label="Agent groups" tabs={groupNames} names={groupLabels} active={tab} onChange={openGroup} panelId="agent-cards" idPrefix="tab" />
-    <section role="tabpanel" id="agent-cards" aria-labelledby={`tab-${groupNames.indexOf(tab)}`} className="grid gap-4 md:grid-cols-2">
+    <section id="agent-cards" aria-label={`${tab} agents`} className="grid gap-4 md:grid-cols-2">
       {AGENTS.filter((agent) => agent.group === selected.group).map((agent) => {
         const status = statuses[agent.id];
         const Icon = agent.id === "supplier-discovery" ? Search : tab === "Supplier" ? Boxes : tab === "Buyer" ? Users : Settings2;

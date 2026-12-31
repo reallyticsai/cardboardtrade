@@ -1,4 +1,4 @@
-import Link from "next/link";
+import MoreMenu from "@/components/console/MoreMenu";
 import { notFound, redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
 import CustomerDelivery from "@/components/CustomerDelivery";
@@ -142,8 +142,7 @@ export default async function StaffConversationPage({ params, searchParams }: { 
     <Breadcrumbs items={[{ label: "Conversations", href: "/console/buyer-conversations" }, { label: id }]} />
     <PageHead title={id} sub={deal?.company}>
       {deal && <StatusBadge status={deal.state} />}
-      <Link className="btn btn-line" href="/console/admin/agents/buyer-matching">Open Buyer Match Assistant</Link>
-      {user.role !== "supplier_manager" && <Link className="btn btn-line" href={`/console/admin/agents/buyer-rfq?rfq=${id}`}>Open RFQ Triage</Link>}
+      <MoreMenu items={[{ label: "Open Matching", href: "/console/admin/agents/buyer-matching" }, user.role !== "supplier_manager" && { label: "Open RFQ triage", href: `/console/admin/agents/buyer-rfq?rfq=${id}` }]} />
     </PageHead>
     {query.error && <Notice tone="bad">{readNotice(query.error)}</Notice>}
     {deal ? <>

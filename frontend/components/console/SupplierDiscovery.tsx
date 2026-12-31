@@ -1,13 +1,16 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { PageHead, Panel, Pill, LoadingSkeleton } from "./ui";
+import { fmtDateTime, PageHead, Pager, Panel, Pill, Td, Th, LoadingSkeleton } from "./ui";
+import DetailPanel, { ContactCard, DataRows, EvidenceList, type EvidenceFact, Facts, HistoryList, PanelSection, Tags } from "./DetailPanel";
+import MoreMenu from "./MoreMenu";
+import { firstValue } from "@/lib/trade/contact";
 import { TabBar, useUrlTab } from "./Tabs";
 import AgentConnectionBadge from "./AgentConnectionBadge";
 
 type Match = { kind: string; id: number; name: string; reasons: string[] };
 type Source = { id: number; source_type: string; url: string; enquiry_id: string | null; accessed_at: string; evidence: Record<string, unknown> };
-type Lead = { id: number; company: string; city: string; country: string; products: string[]; email: string; phone: string; website: string; source_type: string; status: string; discovered_at: string; duplicate_matches: Match[]; sources?: Source[]; history?: { id: number; action: string; detail: string; at: string }[]; research?: { id: number; url: string; status: string; accessed_at: string }[] };
+type Lead = { id: number; company: string; city: string; country: string; products: string[]; email: string; phone: string; website: string; source_type: string; status: string; discovered_at: string; linked_vendor_id?: number | null; linked_lead_id?: number | null; duplicate_matches: Match[]; sources?: Source[]; history?: { id: number; actor?: string; action: string; detail: string; at: string }[]; research?: { id: number; url: string; status: string; detail?: string; accessed_at: string }[] };
 type Job = { actor: string; finished_at: string | null; filters: Record<string, unknown>; diagnostics?: { public_sources: string[]; failures: number; provider: string | null; search_requests_reserved: number | null; queries: string[]; results_discovered: number; urls_crawled: number; candidate_outcomes: number; non_candidate_attempts: number; reasons: Record<string, number>; duration_seconds: number | null }; id: number; trigger_type: string; status: string; stage: string; created_at: string; found: number; duplicates: number; failed: number; skipped: number; error: string | null; search_results?: { id: number; provider: string; query: string; url: string; title: string; disposition: string }[]; attempts?: { id: number; url: string; status: string; detail: string; accessed_at: string }[] };
 type JobSummary = { id: number; status: string; finished_at: string | null; found: number; duplicates: number; failed: number; skipped: number };
 type Schedule = { runtime: string; next_execution_at: string | null; last_tick_at: string | null; enabled: boolean; can_execute?: boolean; saved_enabled?: boolean; saved_interval_seconds?: number; saved_next_run_at?: string | null; interval_seconds: number; filters: { product: string; city: string; keywords: string; mode?: "automatic" | "seeds" | null; rotation_enabled?: boolean }; rotation_enabled: boolean; next_criteria: { product: string; city: string; keywords: string }; status: string; blocked_reason: string | null; next_run_at: string | null; last_error: string | null; last_job: { id: number; status: string } | null };
@@ -30,26 +33,72 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   return data;
 }
 function Reference({ url, children }: { url: string; children?: React.ReactNode }) {
-  return /^https?:\/\//i.test(url) ? <a className="break-all text-accent underline" href={url} target="_blank" rel="noopener noreferrer">{children ?? url}</a> : <span>{children ?? (url || "Not provided")}</span>;
+  return /^https?:\/\//i.test(url) ? <a className="break-all text-accent hover:underline" href={url} target="_blank" rel="noopener noreferrer">{children ?? url}</a> : <span>{children ?? (url || "Not provided")}</span>;
 }
 const timestamp = (value: string | null) => value ? new Date(value).toLocaleString("en-GB", { timeZone: "Asia/Karachi" }) + " PKT" : "No research yet";
 
-function SourceEvidence({ source }: { source: Source }) {
-  const evidence = source.evidence;
-  const fields = typeof evidence.fields === "object" && evidence.fields ? evidence.fields as Record<string, unknown> : evidence;
-  const snippets = Array.isArray(evidence.snippets) ? evidence.snippets as { field_value: string; quote: string }[] : [];
-  const labels: Record<string, string> = { company: "Company", city: "City", country: "Country", products: "Products", product: "Product", email: "Business email", phone: "Phone", quantity: "Quantity / capacity", message: "Submitted message" };
-  return <div className="mt-3 text-sm">
-    <dl className="grid gap-2 sm:grid-cols-2">{Object.entries(labels).map(([key, label]) => fields[key] ? <div key={key} className={key === "message" ? "sm:col-span-2" : ""}><dt className="text-xs text-stone">{label}</dt><dd className="break-words">{Array.isArray(fields[key]) ? (fields[key] as string[]).join(", ") : String(fields[key])}</dd></div> : null)}</dl>
-    {!!snippets.length && <details className="mt-3" open><summary className="font-medium">Extracted source excerpts</summary><div className="mt-2 max-h-64 space-y-3 overflow-auto">{snippets.map((snippet, index) => <blockquote key={index} className="border-l-2 border-line pl-3 text-xs leading-5"><p className="font-medium">{snippet.field_value}</p><p>{snippet.quote}</p></blockquote>)}</div></details>}
-  </div>;
+const LABELS: Record<string, string> = { company: "Company", city: "City", country: "Country", email: "Email", phone: "Phone", product: "Product", products: "Product", page_title: "Page title" };
+type Snippet = { field?: string; field_value: string; quote: string };
+
+/** One row per fact. Records saved before snippets had a field name are matched by their value. */
+function sourceFacts(source: Source): EvidenceFact[] {
+  const { evidence } = source, snippets = Array.isArray(evidence.snippets) ? evidence.snippets as Snippet[] : [];
+  const fields = (evidence.fields && typeof evidence.fields === "object" ? evidence.fields : {}) as Record<string, unknown>;
+  const all = (key: string) => (Array.isArray(fields[key]) ? fields[key] as unknown[] : [fields[key]]).map(firstValue).filter(Boolean);
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const origin = { url: source.url, source: source.source_type, at: source.accessed_at };
+  const facts = snippets.map((snippet) => {
+    const text = firstValue(snippet.field_value), quote = snippet.quote ?? "", at = quote.toLowerCase().indexOf(text.toLowerCase());
+    if (text === "manufacturer capability") return { ...origin, label: "Says it makes packaging", quote };
+    const key = snippet.field ?? Object.keys(LABELS).find((name) => all(name).some((value) => same(value, text))) ?? (same(text, "Pakistan") ? "country" : "");
+    // The words as the website wrote them, so they can be marked in the quote.
+    return { ...origin, label: LABELS[key] ?? "Other", value: at < 0 ? text : quote.slice(at, at + text.length), quote };
+  });
+  const missing = Object.keys(LABELS).filter((key) => key !== "product").flatMap((key) => all(key)
+    .filter((value) => !facts.some((fact) => fact.label === LABELS[key] && "value" in fact && same(fact.value ?? "", value)))
+    .map((value) => ({ ...origin, label: LABELS[key], value })));
+  return [...facts, ...missing];
 }
+
+function SourceEvidence({ sources }: { sources: Source[] }) {
+  const found = sources.filter((source) => Array.isArray(source.evidence.snippets));
+  return <>
+    {(!!found.length || !sources.length) && <EvidenceList facts={found.flatMap(sourceFacts)} />}
+    {sources.map((source) => {
+      const files = Array.isArray(source.evidence.attachments) ? source.evidence.attachments.filter((file): file is string => typeof file === "string") : [];
+      const form = !found.includes(source);
+      if (!form && !files.length && !source.enquiry_id) return null;
+      return <PanelSection key={source.id} title={`${source.source_type} · ${fmtDateTime(source.accessed_at)}`}>
+        {source.enquiry_id && <p>Original form: <Link href="/console/enquiries" className="text-accent hover:underline">{source.enquiry_id}</Link></p>}
+        {form && source.url && <Reference url={source.url} />}
+        {form && <DataRows value={source.evidence} skip={["attachments"]} />}
+        {!!files.length && <ul className="grid gap-1">{files.map((file) => <li key={file}><a className="text-accent hover:underline" href={`/api/console/files/${file.split("/").map(encodeURIComponent).join("/")}`} target="_blank" rel="noopener noreferrer">Attachment: {file.split("/").pop()}</a></li>)}</ul>}
+      </PanelSection>;
+    })}
+  </>;
+}
+
+/** A saved review is stored as JSON. Show its note and links as words. */
+function HistoryDetail({ text }: { text: string }) {
+  const page = /^web:(https?:.*):[0-9a-f]{40,}$/.exec(text)?.[1];
+  if (page) return <Reference url={page} />;
+  let data: unknown;
+  try { data = JSON.parse(text); } catch { return text; }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return <DataRows value={data} />;
+  const rows = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== null && value !== ""));
+  return <DataRows value={rows} />;
+}
+
+function PanelNotice({ error, notice }: { error: string; notice: string }) {
+  if (error) return <p role="alert" className="mb-3 rounded-[8px] bg-[#fbe6e1] px-3 py-2 text-[#a12d16]">{error}</p>;
+  return notice ? <p role="status" className="mb-3 rounded-[8px] bg-[#e6f2ea] px-3 py-2 text-[#1f6b3a]">{notice}</p> : null;
+}
+const statusPill = (status: string) => <Pill tone={({ Reviewed: "good", Completed: "good", Successful: "good", "Pending Review": "warn", Duplicate: "muted", Dismissed: "muted", Failed: "bad" } as Record<string, string>)[status] ?? "info"}>{status}</Pill>;
 
 export default function SupplierDiscovery() {
   const initialized = useRef(false);
   const refreshSequence = useRef(0);
   const [preview, setPreview] = useState<{ input: ResearchInput; result: Preview } | null>(null);
-  const detailDialog = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useUrlTab(["Suppliers", "History"], "Suppliers");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -72,7 +121,6 @@ export default function SupplierDiscovery() {
   const [scheduleDirty, setScheduleDirty] = useState(false);
   const [permission, setPermission] = useState(false);
   const [reviewNote, setReviewNote] = useState("");
-  useEffect(() => { if (detail && !detailDialog.current?.open) detailDialog.current?.showModal(); }, [detail]);
 
   const refresh = useCallback(async () => {
     const sequence = ++refreshSequence.current;
@@ -105,7 +153,7 @@ export default function SupplierDiscovery() {
     if (!detail) return;
     await perform(async () => {
       await api(`leads/${detail.id}/review`, { action, note: reviewNote, ...(match ? { [match.kind === "vendor" ? "linked_vendor_id" : "linked_lead_id"]: match.id } : {}) });
-      setDetail(await api<Lead>(`leads/${detail.id}`)); setNotice("Review saved. Supplier verification remains separate.");
+      setDetail(await api<Lead>(`leads/${detail.id}`)); setReviewNote(""); setNotice("Review saved. Supplier verification remains separate.");
     });
   }
 
@@ -120,9 +168,9 @@ export default function SupplierDiscovery() {
   async function retry() { setLoading(true); setError(""); await refresh(); }
 
   return <article data-testid="agent-dashboard" data-agent-id="supplier-discovery">
-    <PageHead title="Supplier Discovery" sub="Find suppliers, review the evidence and build your pipeline."><AgentConnectionBadge endpoint="/api/console/discovery/summary" /></PageHead>
-    <Panel className="mb-8 p-4 sm:p-6">
-    <div className="flex flex-wrap items-center gap-3"><button className="btn btn-accent disabled:opacity-50" disabled={!canRun} title={disabledReason} onClick={() => void perform(async () => {
+    <PageHead title="Supplier Discovery" sub="Find suppliers, review the evidence and build your pipeline."><AgentConnectionBadge endpoint="/api/console/discovery/summary" />
+      {summary?.active && summary.latest_job && <button className="btn" disabled={busy} onClick={() => void perform(async () => { await api(`jobs/${summary.latest_job!.id}/cancel`, {}); setNotice("Job cancelled. Saved evidence remains available; no automatic retry."); })}>Cancel Job</button>}
+      <button className="btn btn-ink" disabled={!canRun} title={disabledReason} onClick={() => void perform(async () => {
       if (runsAutomation) {
         await api("schedule/run-now", {});
         setPreview(null);
@@ -131,8 +179,16 @@ export default function SupplierDiscovery() {
       }
       const input = { ...research, mode: researchMode, seed_urls: researchMode === "manual" ? [sourceUrl.trim()] : [], source_permission_confirmed: researchMode === "manual" && permission };
       setPreview({ input, result: await api<Preview>("jobs/preview", input) });
-    })}>Run Now</button><button className="btn btn-line" aria-expanded={settingsOpen} aria-controls="discovery-settings" onClick={() => setSettingsOpen(!settingsOpen)}>Settings</button><button className="btn btn-line disabled:opacity-50" disabled={busy || !summary?.schedule.enabled} onClick={() => void perform(async () => { await api("schedule/pause", {}); setNotice("Schedule paused. No future runs will start. Use Cancel Job to stop current research."); })}>Pause Automation</button><button className="btn btn-line disabled:opacity-50" disabled={busy || !summary || summary.schedule.enabled || !(summary.configuration.automatic_ready || summary.configuration.seed_urls.length)} onClick={() => void perform(async () => { await api("schedule/resume", {}); setNotice("Schedule enabled. See Settings for the saved due time and scheduler runtime."); })}>Resume Automation</button>{summary?.active && summary.latest_job && <button className="btn btn-line disabled:opacity-50" disabled={busy} onClick={() => void perform(async () => { await api(`jobs/${summary.latest_job!.id}/cancel`, {}); setNotice("Job cancelled. Saved evidence remains available; no automatic retry."); })}>Cancel Job</button>}{disabledReason && !summary?.active && <span className="text-xs text-stone">{disabledReason} Open Settings to configure research.</span>}</div>
-    {preview && <section aria-label="Research preview" className="mt-4 rounded-lg border border-line p-4 text-sm">
+    })}>Run Now</button>
+      <MoreMenu items={[
+        { label: settingsOpen ? "Hide settings" : "Settings", onSelect: () => setSettingsOpen(!settingsOpen) },
+        summary?.schedule.enabled
+          ? { label: "Pause Automation", disabled: busy, onSelect: () => void perform(async () => { await api("schedule/pause", {}); setNotice("Schedule paused. No future runs will start. Use Cancel Job to stop current research."); }) }
+          : { label: "Resume Automation", disabled: busy || !summary || !(summary.configuration.automatic_ready || summary.configuration.seed_urls.length), onSelect: () => void perform(async () => { await api("schedule/resume", {}); setNotice("Schedule enabled. See Settings for the saved due time and scheduler runtime."); }) },
+      ]} />
+    </PageHead>
+    {disabledReason && !summary?.active && <p className="mb-4 text-[13px] text-stone">{disabledReason} Open More, then Settings, to set up research.</p>}
+    {preview && <section aria-label="Research preview" className="mb-5 rounded-[8px] border border-line bg-paper p-4 text-sm">
       <h2 className="font-semibold">Confirm manual research</h2>
       <p>{preview.result.provider} &middot; {preview.result.source_policy}</p>
       <p>Criteria: {[preview.input.product, preview.input.city, preview.input.keywords].filter(Boolean).join(" / ") || "All configured sources"}</p>
@@ -143,7 +199,7 @@ export default function SupplierDiscovery() {
       <p>Application budget remaining: {Math.max(0, preview.result.usage.limit - preview.result.usage.used)} &middot; Scheduler: {preview.result.scheduler_runtime}</p>
       {preview.result.blocked_reason && <p role="alert">{preview.result.blocked_reason}</p>}
       <div className="mt-3 flex flex-wrap gap-3">
-        <button className="btn btn-accent disabled:opacity-50" disabled={busy || !!loadError || !!summary?.active || !!preview.result.blocked_reason} onClick={() => void perform(async () => {
+        <button className="btn btn-ink" disabled={busy || !!loadError || !!summary?.active || !!preview.result.blocked_reason} onClick={() => void perform(async () => {
           const result = await api<{ id: number }>("jobs", { ...preview.input, external_search_confirmed: true });
           setPreview(null);
           setNotice(`Research job #${result.id} started.`);
@@ -152,51 +208,34 @@ export default function SupplierDiscovery() {
       </div>
     </section>}
     {loading && <LoadingSkeleton label="Loading discovery records…" />}
-    {(error || loadError) && <div role="alert" className="mt-4 rounded border border-red-200 bg-red-50 p-3 text-sm">{error || loadError}<button disabled={loading} onClick={() => void retry()} className="ml-3 underline">Retry</button></div>}
-    {notice && <p role="status" className="mt-3 text-sm text-green-800">{notice}</p>}
+    {!detail && !job && (error || loadError) && <div role="alert" className="mt-4 rounded border border-red-200 bg-red-50 p-3 text-sm">{error || loadError}<button disabled={loading} onClick={() => void retry()} className="ml-3 underline">Retry</button></div>}
+    {!detail && !job && notice && <p role="status" className="mt-3 text-sm text-green-800">{notice}</p>}
     {summary && !summary.configuration.automatic_ready && <p className="mt-4 text-xs text-stone">Search provider not configured. Permitted seed research and manual websites remain available.</p>}
     {summary && <>
       <p className="mt-4 text-xs text-stone">Application search budget this billing cycle: {summary.search_usage.used} / {summary.search_usage.limit} used. {Math.max(0, summary.search_usage.limit - summary.search_usage.used)} remaining. Provider reserve: {summary.search_usage.reserved} searches.</p>
       {summary.search_usage.account && <p className="mt-1 text-xs text-stone">Last confirmed SerpApi quota: {Math.min(summary.search_usage.account.plan_searches_left, summary.search_usage.account.total_searches_left)} searches at {timestamp(summary.search_usage.account.checked_at)}. Renewal: {summary.search_usage.account.plan_renewal_date ?? "Unconfirmed"}.</p>}
-      {summary.latest_job && (
-        <div className="mt-3 rounded border border-line bg-bone/40 p-3 text-sm">
-          <p className="font-medium">
-            Latest research outcome &middot; Job #{summary.latest_job.id} &middot; {summary.latest_job.status}
-            {" "}&middot; New {summary.latest_job.found} &middot; Duplicates {summary.latest_job.duplicates} &middot; Failed {summary.latest_job.failed} &middot; Skipped {summary.latest_job.skipped}
-          </p>
-          {summary.latest_job.skipped > 0 && summary.latest_job.diagnostics?.reasons && (
-            <div className="mt-2 text-xs text-stone">
-              <span className="font-medium text-ink">Skip reasons: </span>
-              {Object.entries(summary.latest_job.diagnostics.reasons).map(([reason, count], idx) => (
-                <span key={reason}>
-                  {idx > 0 && " · "}
-                  {reason}: <span className="font-medium text-ink">{count}</span>
-                </span>
-              ))}
-              {summary.latest_job.found === 0 && summary.latest_job.duplicates === 0 && (
-                <p className="mt-1 text-amber-800">This run stored no new suppliers and linked no duplicates.</p>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+      {summary.latest_job && <div role="status" className="mt-4 rounded-[8px] border border-line bg-paper px-4 py-3 text-sm">
+        <p><b className="font-medium">Latest job #{summary.latest_job.id}</b>: {summary.latest_job.status} &middot; {summary.latest_job.stage}{!["Running", "Queued"].includes(summary.latest_job.status) && <span> &middot; New {summary.latest_job.found} &middot; Duplicates {summary.latest_job.duplicates} &middot; Failed {summary.latest_job.failed} &middot; Skipped {summary.latest_job.skipped}</span>}</p>
+        {summary.latest_job.error && <p className="mt-1 text-red-800">{summary.latest_job.error}</p>}
+        {summary.latest_job.skipped > 0 && summary.latest_job.diagnostics?.reasons && <p className="mt-1 text-[13px] text-stone">Why skipped: {Object.entries(summary.latest_job.diagnostics.reasons).map(([reason, count]) => `${reason}: ${count}`).join(" · ")}{summary.latest_job.found === 0 && summary.latest_job.duplicates === 0 && ". This run stored no new suppliers and linked no duplicates."}</p>}
+      </div>}
       {summary.search_usage.paused_reason && <p role="status" className="mt-3 rounded-lg border border-orange-200 bg-orange-50 p-3 text-sm">{summary.search_usage.paused_reason}</p>}
-      <dl className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <div className="rounded-lg border border-line bg-bone/50 p-4">
+      <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="rounded-[8px] border border-line bg-paper p-4">
           <dt className="text-xs text-stone">Last completed research</dt>
           <dd className="mt-2 break-words text-base font-medium tabular-nums">
             {summary.last_completed_job ? `Job #${summary.last_completed_job.id}` : "None"}
             <span className="block text-xs font-normal text-stone">{timestamp(summary.last_completed_research)}</span>
           </dd>
         </div>
-        <div className="rounded-lg border border-line bg-bone/50 p-4">
+        <div className="rounded-[8px] border border-line bg-paper p-4">
           <dt className="text-xs text-stone">Last discovery with new suppliers</dt>
           <dd className="mt-2 break-words text-base font-medium tabular-nums">
             {summary.last_discovery_with_new_suppliers_job_id ? `Job #${summary.last_discovery_with_new_suppliers_job_id}` : "None"}
             <span className="block text-xs font-normal text-stone">{timestamp(summary.last_discovery_with_new_suppliers)}</span>
           </dd>
         </div>
-        <div className="rounded-lg border border-line bg-bone/50 p-4">
+        <div className="rounded-[8px] border border-line bg-paper p-4">
           <dt className="text-xs text-stone">Saved recurring schedule</dt>
           <dd className="mt-2 break-words text-base font-medium tabular-nums">
             {summary.schedule.enabled ? "Enabled" : "Disabled"}
@@ -205,7 +244,7 @@ export default function SupplierDiscovery() {
             </span>
           </dd>
         </div>
-        <div className="rounded-lg border border-line bg-bone/50 p-4">
+        <div className="rounded-[8px] border border-line bg-paper p-4">
           <dt className="text-xs text-stone">Scheduler runtime</dt>
           <dd className="mt-2 break-words text-base font-medium">
             {summary.schedule.runtime}
@@ -214,7 +253,7 @@ export default function SupplierDiscovery() {
             </span>
           </dd>
         </div>
-        <div className="rounded-lg border border-line bg-bone/50 p-4">
+        <div className="rounded-[8px] border border-line bg-paper p-4">
           <dt className="text-xs text-stone">Saved next due</dt>
           <dd className="mt-2 break-words text-base font-medium tabular-nums">
             {summary.schedule.next_run_at ? timestamp(summary.schedule.next_run_at) : "Not scheduled"}
@@ -225,7 +264,7 @@ export default function SupplierDiscovery() {
         </div>
       </dl>
     </>}
-    <section id="discovery-settings" aria-label="Discovery settings" hidden={!settingsOpen} className="mt-5 rounded-lg border border-line bg-bone/30 p-4">
+    <section id="discovery-settings" aria-label="Discovery settings" hidden={!settingsOpen} className="mt-5 rounded-[8px] border border-line bg-paper p-4">
     <h2 className="font-semibold">Research settings</h2>
     {summary && <>
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
@@ -239,7 +278,7 @@ export default function SupplierDiscovery() {
           {summary.search_usage.account && <p className="mt-2 text-xs">Remaining SerpApi allowance: {Math.min(summary.search_usage.account.plan_searches_left, summary.search_usage.account.total_searches_left)} searches at the last free account check. No search credits are used to check the account.</p>}
           {summary.search_usage.account && <dl className="mt-3 grid grid-cols-2 gap-3 text-xs"><div><dt className="text-stone">Subscription</dt><dd className="mt-1">{summary.search_usage.account.account_status}</dd></div><div><dt className="text-stone">Monthly allowance</dt><dd className="mt-1">{summary.search_usage.account.searches_per_month}</dd></div><div><dt className="text-stone">Provider renewal date</dt><dd className="mt-1">{summary.search_usage.account.plan_renewal_date || "Not supplied by provider"}</dd></div><div><dt className="text-stone">Local budget renewal</dt><dd className="mt-1">Only after provider confirmation</dd></div></dl>}
           {summary.provider_check.error && <p className="mt-2 text-xs text-red-800">{summary.provider_check.error}</p>}
-          <button type="button" disabled={busy || !summary.configuration.search_configured} className="btn btn-line mt-3 disabled:opacity-50" onClick={() => void perform(async () => { await api("provider/check", research); setNotice("SerpApi account checked. No search credits used. Run Now searches DuckDuckGo organic results."); })}>Check account (free)</button>
+          <button type="button" disabled={busy || !summary.configuration.search_configured} className="btn mt-3" onClick={() => void perform(async () => { await api("provider/check", research); setNotice("SerpApi account checked. No search credits used. Run Now searches DuckDuckGo organic results."); })}>Check account (free)</button>
         </section>
         <section aria-label="Recurring discovery" className="rounded border border-line p-4 text-sm">
           <h4 className="font-semibold">Recurring discovery</h4>
@@ -270,98 +309,85 @@ export default function SupplierDiscovery() {
     </div>
     </section>
     <div className="mt-6"><TabBar label="Discovery views" tabs={["Suppliers", "History"]} active={tab} onChange={setTab} panelId={`discovery-${tab}`} /></div>
-    {summary?.latest_job && <div role="status" className="mt-4 rounded border border-line bg-bone/50 p-3 text-sm">Job #{summary.latest_job.id}: {summary.latest_job.status} &middot; {summary.latest_job.stage}{!["Running", "Queued"].includes(summary.latest_job.status) && <span> &middot; New {summary.latest_job.found} &middot; Duplicates {summary.latest_job.duplicates} &middot; Failed {summary.latest_job.failed} &middot; Skipped {summary.latest_job.skipped}</span>}{summary.latest_job.error && <p className="mt-1 text-red-800">{summary.latest_job.error}</p>}</div>}
     <section id="discovery-Suppliers" hidden={tab !== "Suppliers"}>
-    <div className="mt-6 grid gap-3 md:grid-cols-4">{(["q", "city", "product"] as const).map((field) => <label key={field} className="text-xs">{field === "q" ? "Search suppliers" : `Filter ${field}`}<input className="field mt-1" value={filters[field]} onChange={(e) => { setPage(1); setFilters({ ...filters, [field]: e.target.value }); }} /></label>)}<label className="text-xs">Review status<select className="field mt-1" value={filters.status} onChange={(e) => { setPage(1); setFilters({ ...filters, status: e.target.value }); }}><option value="">All statuses</option>{["Pending Review", "Reviewed", "Dismissed", "Duplicate"].map((s) => <option key={s}>{s}</option>)}</select></label></div>
+    <div className="grid gap-3 md:grid-cols-4">{(["q", "city", "product"] as const).map((field) => <label key={field} className="text-xs">{field === "q" ? "Search suppliers" : `Filter ${field}`}<input className="field mt-1" value={filters[field]} onChange={(e) => { setPage(1); setFilters({ ...filters, [field]: e.target.value }); }} /></label>)}<label className="text-xs">Review status<select className="field mt-1" value={filters.status} onChange={(e) => { setPage(1); setFilters({ ...filters, status: e.target.value }); }}><option value="">All statuses</option>{["Pending Review", "Reviewed", "Dismissed", "Duplicate"].map((s) => <option key={s}>{s}</option>)}</select></label></div>
     {!loading && !loadError && !leads.length && <p className="my-6 text-sm text-stone">No supplier leads match. Run permitted research or submit the website’s I want to sell form.</p>}
-    <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-line">{["Company", "City", "Products", "Source", "Review status"].map((s) => <th className="p-2 font-medium" key={s}>{s}</th>)}</tr></thead><tbody>{leads.map((lead) => <tr className="border-b border-line" key={lead.id}><td className="p-2"><button className="text-left font-medium text-accent underline" onClick={() => void perform(async () => { setDetail(await api<Lead>(`leads/${lead.id}`)); setReviewNote(""); })}>{lead.company}</button></td><td className="p-2">{lead.city || "Not provided"}</td><td className="p-2">{lead.products.join(", ") || "Not provided"}</td><td className="p-2">{lead.source_type}</td><td className="p-2"><Pill>{lead.status}</Pill></td></tr>)}</tbody></table></div>
-    {summary && <div className="mt-3 flex items-center gap-3 text-sm"><button disabled={page === 1} onClick={() => setPage(page-1)} className="disabled:opacity-40">Previous</button><span>Page {page} · {total} leads</span><button disabled={page * 20 >= total} onClick={() => setPage(page+1)} className="disabled:opacity-40">Next</button></div>}
+    {!!leads.length && <Panel className="mt-4 overflow-x-auto"><table className="w-full"><thead><tr>{["Company", "City", "Products", "Source", "Status"].map((name) => <Th key={name}>{name}</Th>)}</tr></thead><tbody>{leads.map((lead) => <tr key={lead.id} className="hover:bg-bone/40">
+      <Td className="min-w-44 whitespace-normal!"><button className="text-left font-medium text-ink hover:text-accent hover:underline" onClick={() => void perform(async () => { setDetail(await api<Lead>(`leads/${lead.id}`)); setReviewNote(""); })}>{lead.company}</button></Td>
+      <Td>{lead.city || "Not provided"}</Td>
+      <Td className="min-w-44 whitespace-normal! text-stone">{lead.products.join(", ") || "Not provided"}</Td>
+      <Td>{lead.source_type}</Td>
+      <Td>{statusPill(lead.status)}</Td>
+    </tr>)}</tbody></table></Panel>}
+    {summary && <Pager page={page} total={total} unit="leads" onPage={setPage} />}
     </section>
-    {detail && <dialog ref={detailDialog} onCancel={() => setDetail(null)} aria-label="Supplier details" className="fixed inset-y-4 left-auto right-4 m-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-xl border border-line bg-paper p-6 text-ink shadow-2xl backdrop:bg-ink/20"><div className="flex justify-between gap-4"><h4 className="text-lg font-semibold">{detail.company}</h4><button onClick={() => setDetail(null)}>Close details</button></div><p className="mt-2 text-sm">{detail.city || "City not provided"} · {detail.country || "Country not provided"} · {detail.products.join(", ")}</p><p className="mt-2 text-sm">Business email: {detail.email || "Not provided"} · Phone: {detail.phone || "Not provided"}</p><Reference url={detail.website} />
-      <h5 className="mt-4 font-medium">Sources and evidence</h5>{detail.sources?.map((source) => <div key={source.id} className="mt-2 rounded border border-line bg-paper p-3 text-sm"><p>{source.source_type} · Accessed {timestamp(source.accessed_at)}</p>{source.url && <Reference url={source.url} />}{source.enquiry_id && <p>Original seller form: <Link href="/console/enquiries" className="text-accent underline">{source.enquiry_id}</Link></p>}<SourceEvidence source={source} />{Array.isArray(source.evidence.attachments) && <ul>{source.evidence.attachments.map((file) => typeof file === "string" && <li key={file}><a className="text-accent underline" href={`/api/console/files/${file.split("/").map(encodeURIComponent).join("/")}`} target="_blank" rel="noopener noreferrer">Attachment: {file.split("/").pop()}</a></li>)}</ul>}</div>)}
-      {detail.status !== "Dismissed" && detail.status !== "Duplicate" && <Link href={`/console/vendors/onboarding?discovery=${detail.id}`} className="mt-4 inline-block underline">Open supplier onboarding</Link>}
-      <h5 className="mt-4 font-medium">Duplicate matches</h5>{!detail.duplicate_matches.length && <p className="text-sm text-stone">No matching leads or vendors detected.</p>}{detail.duplicate_matches.map((match) => <div key={`${match.kind}-${match.id}`} className="mt-2 flex flex-wrap items-center gap-3 text-sm"><span>{match.kind} #{match.id}: {match.name} ({match.reasons.join(", ")})</span><button disabled={busy} className="underline" onClick={() => void review(match.kind === "vendor" ? "review" : "duplicate", match)}>{match.kind === "vendor" ? "Link supplier for qualification" : "Link duplicate"}</button></div>)}
-      <label className="mt-4 block text-xs">Review note<textarea className="field mt-1" value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} /></label><div className="mt-3 flex flex-wrap gap-3">{[["review", "Approve for qualification"], ["dismiss", "Dismiss lead"], ["reopen", "Return to pending"]].map(([action, label]) => <button key={action} disabled={busy} className="btn btn-line" onClick={() => void review(action)}>{label}</button>)}</div>
-      <h5 className="mt-4 font-medium">Research and review history</h5><ul className="mt-2 space-y-2 text-xs">{detail.history?.map((entry) => <li key={entry.id}>{timestamp(entry.at)} · {entry.action} · {entry.detail}</li>)}{detail.research?.map((entry) => <li key={`r${entry.id}`}>{timestamp(entry.accessed_at)} · {entry.status} · <Reference url={entry.url} /></li>)}</ul>
-    </dialog>}
-    <section id="discovery-History" hidden={tab !== "History"}><h4 className="mt-6 font-semibold">Research job history</h4>{!loading && !loadError && !jobs.length && <p className="mt-2 text-sm text-stone">No research jobs yet.</p>}<ul className="mt-2 space-y-2 text-sm">{jobs.map((entry) => <li key={entry.id} className="rounded border border-line p-3"><button className="text-accent underline" onClick={() => void perform(async () => setJob(await api<Job>(`jobs/${entry.id}`)))}>View job #{entry.id}</button> &middot; {entry.trigger_type} &middot; {entry.status} · {entry.stage}<p className="mt-1 text-xs text-stone">{timestamp(entry.created_at)} · New {entry.found} · Duplicates {entry.duplicates} · Failed {entry.failed} · Skipped {entry.skipped}</p>{entry.error && <p className="text-red-800">{entry.error}</p>}</li>)}</ul>
-    {job && <section className="mt-3 rounded border border-line p-4 text-sm" aria-label="Research job details">
-      <div className="flex items-center justify-between">
-        <h5 className="font-medium text-base">Job #{job.id} &middot; {job.trigger_type} &middot; {job.status}</h5>
-        <button className="underline text-xs" onClick={() => setJob(null)}>Close job</button>
-      </div>
-      {job.error && <p className="mt-1 text-red-800">{job.error}</p>}
-      <p className="mt-1 text-xs text-stone">Actor: {job.actor} &middot; Started: {timestamp(job.created_at)} &middot; Finished: {job.finished_at ? timestamp(job.finished_at) : "Pending"}</p>
-      <p className="mt-1 text-xs text-stone">Scope: {[job.filters?.product, job.filters?.city, job.filters?.keywords].filter(Boolean).map(String).join(" / ") || "No saved criteria"}</p>
-
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
-        <div className="rounded border border-line bg-bone/30 p-2"><span className="text-stone">New suppliers:</span> <span className="font-medium text-ink">{job.found}</span></div>
-        <div className="rounded border border-line bg-bone/30 p-2"><span className="text-stone">Duplicates:</span> <span className="font-medium text-ink">{job.duplicates}</span></div>
-        <div className="rounded border border-line bg-bone/30 p-2"><span className="text-stone">Failed:</span> <span className="font-medium text-ink">{job.failed}</span></div>
-        <div className="rounded border border-line bg-bone/30 p-2"><span className="text-stone">Skipped:</span> <span className="font-medium text-ink">{job.skipped}</span></div>
-      </div>
-
-      {job.skipped > 0 && job.diagnostics?.reasons && (
-        <div className="mt-3 rounded border border-amber-200 bg-amber-50/50 p-3 text-xs">
-          <h6 className="font-medium text-amber-900">Recorded skip reasons ({job.skipped} stored skips)</h6>
-          <ul className="mt-1 list-disc pl-4 space-y-1 text-amber-800">
-            {Object.entries(job.diagnostics.reasons).map(([reason, count]) => (
-              <li key={reason}>
-                <span className="font-medium">{reason}</span>: {count}
-              </li>
-            ))}
-          </ul>
-          {job.found === 0 && (
-            <p className="mt-2 text-stone">
-              The stored skip count may include a job-level outcome. The URL-level total appears below.
-            </p>
-          )}
-        </div>
-      )}
-
-      {job.diagnostics && <div className="mt-3 text-xs text-stone space-y-1">
-        <p>Provider: {job.diagnostics.provider ?? "Unrecorded"} &middot; Search requests reserved: {job.diagnostics.search_requests_reserved ?? "Unrecorded"}</p>
-        {job.diagnostics.queries.length > 0 && <p>Search queries: {job.diagnostics.queries.join(" / ")}</p>}
-        <p>{job.diagnostics.results_discovered} recorded search results &middot; {job.diagnostics.urls_crawled} search URLs marked crawled &middot; {job.diagnostics.candidate_outcomes} URL-level outcomes &middot; {job.diagnostics.non_candidate_attempts} job-level entries</p>
-        {job.diagnostics.public_sources?.map((url) => <p key={url}><Reference url={url} /></p>)}
-        {job.diagnostics.duration_seconds !== null && <p>Duration: {job.diagnostics.duration_seconds} seconds</p>}
-      </div>}
-
-      {!!job.search_results?.length && (
-        <details className="mt-3" open>
-          <summary className="cursor-pointer font-medium text-xs">Search results ({job.search_results.length})</summary>
-          <div className="mt-2 space-y-2">
-            {job.search_results.map((result) => (
-              <div key={result.id} className="rounded border border-line p-2 text-xs">
-                <p className="text-stone">{result.provider}: {result.query}</p>
-                <Reference url={result.url}>{result.title || result.url}</Reference>
-                <p className="mt-1 font-medium">{result.disposition}</p>
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
-
-      {!!job.attempts?.length && (
-        <details className="mt-3" open>
-          <summary className="cursor-pointer font-medium text-xs">Attempted candidates & details ({job.attempts.length})</summary>
-          <div className="mt-2 space-y-2">
-            {job.attempts.map((a) => (
-              <div className="rounded border border-line p-2 text-xs" key={a.id}>
-                <div className="flex items-center justify-between">
-                  <span className={`font-medium ${a.status === "Skipped" ? "text-amber-700" : a.status === "Successful" ? "text-green-700" : "text-red-700"}`}>{a.status}</span>
-                  <span className="text-stone">{timestamp(a.accessed_at)}</span>
-                </div>
-                <div className="mt-1">
-                  {a.url ? <Reference url={a.url} /> : <span className="italic text-stone">Job-level evaluation (no URL)</span>}
-                </div>
-                <p className="mt-1 text-ink">{a.detail}</p>
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
-    </section>}
+    {detail && <DetailPanel key={detail.id} title={detail.company} status={statusPill(detail.status)} place={[detail.city, detail.country].filter(Boolean).join(", ") || "Place not provided"} onClose={() => { setDetail(null); setReviewNote(""); setError(""); setNotice(""); }}
+      card={<ContactCard email={detail.email} phone={detail.phone} website={detail.website} />}
+      notice={(error || notice) && <PanelNotice error={error} notice={notice} />}
+      tabs={[
+        { id: "overview", label: "Overview", content: <>
+          <PanelSection title="Products"><Tags items={detail.products} /></PanelSection>
+          <Facts rows={[
+            ["Source", detail.source_type],
+            ["First found", fmtDateTime(detail.discovered_at)],
+            !!detail.linked_vendor_id && ["Linked supplier", <Link key="vendor" className="text-accent hover:underline" href={`/console/vendors/${detail.linked_vendor_id}`}>Supplier #{detail.linked_vendor_id}</Link>],
+            !!detail.linked_lead_id && ["Duplicate of", `Lead #${detail.linked_lead_id}`],
+          ]} />
+        </> },
+        { id: "evidence", label: "Evidence", content: <SourceEvidence sources={detail.sources ?? []} /> },
+        { id: "duplicates", label: "Duplicates", count: detail.duplicate_matches.length, content: detail.duplicate_matches.length
+          ? <ul className="grid">{detail.duplicate_matches.map((match) => <li key={`${match.kind}-${match.id}`} className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 py-3 first:pt-0 last:border-0">
+            <div className="min-w-0"><p className="font-medium [overflow-wrap:anywhere]">{match.name}</p><p className="text-[13px] text-stone">{match.kind === "vendor" ? "Supplier" : "Lead"} #{match.id} · Same {match.reasons.join(", ")}</p></div>
+            <button type="button" disabled={busy} className="btn" onClick={() => void review(match.kind === "vendor" ? "review" : "duplicate", match)}>{match.kind === "vendor" ? "Link supplier for qualification" : "Link duplicate"}</button>
+          </li>)}</ul>
+          : <p className="text-stone">No matching leads or suppliers.</p> },
+        { id: "history", label: "History", content: <HistoryList items={[
+          ...(detail.history ?? []).map((entry) => ({ at: entry.at, title: entry.action, by: entry.actor, detail: entry.detail && <HistoryDetail text={entry.detail} /> })),
+          ...(detail.research ?? []).map((entry) => ({ at: entry.accessed_at, title: `Website check: ${entry.status}`, detail: <>{entry.url && <Reference url={entry.url} />}{entry.detail && <p>{entry.detail}</p>}</> })),
+        ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))} /> },
+      ]}
+      note={{ value: reviewNote, onChange: setReviewNote, placeholder: "Optional", disabled: busy }}
+      primary={{ label: "Approve for qualification", disabled: busy, onClick: () => void review("review") }}
+      secondary={{ label: "Dismiss", disabled: busy, onClick: () => void review("dismiss") }}
+      more={[
+        { label: "Return to pending", disabled: busy, onSelect: () => void review("reopen") },
+        detail.status !== "Dismissed" && detail.status !== "Duplicate" && { label: "Open supplier onboarding", href: `/console/verification/suppliers?lead=${detail.id}` },
+        /^https?:\/\//i.test(detail.website) && { label: "Open website", href: detail.website, external: true },
+      ]} />}
+    <section id="discovery-History" hidden={tab !== "History"}>
+      {!loading && !loadError && !jobs.length && <p className="text-sm text-stone">No research jobs yet.</p>}
+      {!!jobs.length && <Panel className="overflow-x-auto"><table className="w-full"><thead><tr>{["Job", "Started", "Status", "New", "Duplicates", "Failed", "Skipped"].map((name) => <Th key={name}>{name}</Th>)}</tr></thead><tbody>{jobs.map((entry) => <tr key={entry.id} className="hover:bg-bone/40">
+        <Td><button className="font-medium hover:text-accent hover:underline" onClick={() => void perform(async () => setJob(await api<Job>(`jobs/${entry.id}`)))}>View job #{entry.id}</button><span className="block text-[12px] text-stone">{entry.trigger_type}</span></Td>
+        <Td>{fmtDateTime(entry.created_at)}</Td>
+        <Td className="min-w-44 whitespace-normal!">{statusPill(entry.status)}{entry.stage !== entry.status && <span className="ml-2 text-stone">{entry.stage}</span>}{entry.error && <p className="mt-1 text-red-800">{entry.error}</p>}</Td>
+        {[entry.found, entry.duplicates, entry.failed, entry.skipped].map((count, index) => <Td key={index} className="tabular-nums">{count}</Td>)}
+      </tr>)}</tbody></table></Panel>}
     </section>
-  </Panel></article>;
+    {job && <DetailPanel key={`job-${job.id}`} title={`Job #${job.id}`} status={statusPill(job.status)} place={`${job.trigger_type} · ${fmtDateTime(job.created_at)}`} onClose={() => { setJob(null); setError(""); setNotice(""); }}
+      notice={(error || job.error) && <PanelNotice error={error || job.error || ""} notice="" />}
+      tabs={[
+        { id: "overview", label: "Overview", content: <>
+          <Facts rows={[
+            ["New suppliers", job.found], ["Duplicates", job.duplicates], ["Failed", job.failed], ["Skipped", job.skipped],
+            ["Stage", job.stage], ["Started by", job.actor], ["Finished", job.finished_at ? fmtDateTime(job.finished_at) : "Not finished"],
+            ["Searched for", [job.filters?.product, job.filters?.city, job.filters?.keywords].filter(Boolean).map(String).join(" / ") || "No saved criteria"],
+          ]} />
+          {job.skipped > 0 && !!job.diagnostics?.reasons && <PanelSection title="Why skipped"><Facts rows={Object.entries(job.diagnostics.reasons).map(([reason, count]) => [reason, count])} /></PanelSection>}
+        </> },
+        { id: "results", label: "Search results", count: job.search_results?.length, content: job.search_results?.length
+          ? <ul className="grid">{job.search_results.map((result) => <li key={result.id} className="grid gap-0.5 border-b border-line/70 py-3 first:pt-0 last:border-0"><Reference url={result.url}>{result.title || result.url}</Reference><p>{result.disposition}</p><p className="text-[13px] text-stone">{result.provider}: {result.query}</p></li>)}</ul>
+          : <p className="text-stone">No search results were saved.</p> },
+        { id: "attempts", label: "Websites checked", count: job.attempts?.length, content: <>
+          {job.attempts?.length
+            ? <ul className="grid">{job.attempts.map((entry) => <li key={entry.id} className="grid gap-1 border-b border-line/70 py-3 first:pt-0 last:border-0"><div className="flex items-center justify-between gap-3">{statusPill(entry.status)}<span className="text-[13px] text-stone">{fmtDateTime(entry.accessed_at)}</span></div>{entry.url ? <Reference url={entry.url} /> : <p className="text-stone">About the whole job</p>}<p>{entry.detail}</p></li>)}</ul>
+            : <p className="text-stone">No websites were checked.</p>}
+          {job.diagnostics && <PanelSection title="Run details"><Facts rows={[
+            ["Search provider", job.diagnostics.provider], ["Searches reserved", job.diagnostics.search_requests_reserved], ["Search words", job.diagnostics.queries.join(" / ")],
+            ["Results recorded", job.diagnostics.results_discovered], ["Results opened", job.diagnostics.urls_crawled], ["Website outcomes", job.diagnostics.candidate_outcomes], ["Job-level entries", job.diagnostics.non_candidate_attempts], ["Search failures", job.diagnostics.failures],
+            ["Duration", job.diagnostics.duration_seconds !== null && `${job.diagnostics.duration_seconds} seconds`],
+            !!job.diagnostics.public_sources?.length && ["Public sources", <ul key="sources">{job.diagnostics.public_sources.map((url) => <li key={url}><Reference url={url} /></li>)}</ul>],
+          ]} /></PanelSection>}
+        </> },
+      ]} />}
+  </article>;
 }

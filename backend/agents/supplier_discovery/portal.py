@@ -194,38 +194,79 @@ class StaffSupplier(BaseModel):
     city: str = Field(min_length=2, max_length=100)
     address: str = Field(min_length=5, max_length=300)
     evidence: str = Field(min_length=8, max_length=1000)
+    # Only an admin may name an existing supplier or a discovery lead, as with /admin/link.
+    vendor_id: Optional[int] = Field(default=None, gt=0)
+    lead_id: Optional[int] = Field(default=None, gt=0)
+    phone: str = Field(default='', max_length=80)
+    website: str = Field(default='', max_length=1000)
+    type: str = Field(default='', max_length=80)
+    lines: list[str] = Field(default_factory=list, max_length=100)
+    notes: str = Field(default='', max_length=5000)
+
+
+# What happened to one invitation (table t), in one word. Needs the parameter :now.
+STAGE = """CASE WHEN t.consumed_at IS NOT NULL THEN 'accepted' WHEN t.revoked_at IS NOT NULL THEN 'revoked'
+  WHEN t.expires_at<=:now THEN 'expired' WHEN t.status IN ('Queued','Link created') THEN 'pending'
+  WHEN t.status='Test accepted' THEN 'test only' WHEN t.status='Sent' THEN 'sent' WHEN t.status='Delivered' THEN 'delivered'
+  WHEN t.status IN ('Failed','Uncertain','Bounced','Complained','Delivery Failed') THEN 'failed'
+  WHEN t.status='Delivery Delayed' THEN 'delayed' ELSE lower(t.status) END"""
 
 
 @router.get('/admin/managed-suppliers')
 def managed_suppliers(actor=Depends(supplier_reviewer)):
     with connection() as conn:
         ready(conn)
-        items = conn.execute("""SELECT v.id,v.name,p.email,v.status,p.suspended,
-          p.password_hash IS NOT NULL activated,t.id invitation_id,t.status invitation_status,
-          COALESCE(t.expires_at>? AND t.consumed_at IS NULL AND t.revoked_at IS NULL,0) invitation_active
+        rows = conn.execute(f"""SELECT v.id,v.name,p.email,v.status,p.suspended,
+          p.password_hash IS NOT NULL activated,t.id invitation_id,t.status invitation_status,t.created_at invitation_at,
+          CASE WHEN t.id IS NOT NULL THEN {STAGE} END invitation_state,
+          COALESCE(t.expires_at>:now AND t.consumed_at IS NULL AND t.revoked_at IS NULL,0) invitation_active
           FROM vendors v JOIN supplier_profiles p ON p.vendor_id=v.id
           LEFT JOIN supplier_access_tokens t ON t.id=(SELECT id FROM supplier_access_tokens
              WHERE vendor_id=v.id AND purpose='invite' ORDER BY created_at DESC,id DESC LIMIT 1)
-          WHERE (? OR v.am_user_id=?) ORDER BY v.id DESC""", (now(), actor['role'] == 'admin', actor['id'])).fetchall()
-        return {'items': [dict(item) for item in items], 'mode': email_mode()}
+          WHERE (:all OR v.am_user_id=:actor) ORDER BY v.id DESC""",
+                            {'now': now(), 'all': actor['role'] == 'admin', 'actor': actor['id']}).fetchall()
+        items = [dict(row) for row in rows]
+        for item in items:  # the reason an invitation would be refused, so the page does not offer a button that cannot work
+            waiting = not item['activated'] and not item['suspended'] and item['status'] != 'blocked'
+            item['blocker'] = next(iter(invite_blockers(conn, item['id'])), None) if waiting else None
+        return {'items': items, 'mode': email_mode()}
 
 
 @router.post('/admin/managed-suppliers', status_code=201)
 def create_managed_supplier(body: StaffSupplier, actor=Depends(supplier_reviewer)):
     email = email_address(body.email)
+    if (body.vendor_id or body.lead_id) and actor['role'] != 'admin':
+        raise HTTPException(403, 'Only an admin can invite an existing supplier or a discovery lead')
     application_id = uuid4().hex
     with connection() as conn:
         ready(conn)
         conn.execute('BEGIN IMMEDIATE')
         details = {'company': body.company, 'email': email, 'city': body.city, 'address': body.address,
                    'country': 'Pakistan', 'intake_source': 'verified_staff_intake', 'notes': body.evidence}
+        details.update({key: value for key, value in (('phone', body.phone), ('website', body.website),
+                        ('business_type', body.type), ('categories', ', '.join(body.lines))) if value})
         conn.execute("""INSERT INTO supplier_applications(id,company,company_key,email,phone_key,domain,registration_key,
-                      details,status,assigned_to,created_at) VALUES(?,?,?,?,'','','',?,'Approved',?,?)""",
-                     (application_id, body.company, identity(body.company), email, json.dumps(details), actor['id'], now()))
+                      details,status,assigned_to,created_at) VALUES(?,?,?,?,?,?,'',?,'Approved',?,?)""",
+                     (application_id, body.company, identity(body.company), email, business_phone(body.phone),
+                      business_domain(body.website), json.dumps(details), actor['id'], now()))
         event(conn, application_id, actor['id'], 'Approved', 'Staff verified Pakistan facility: ' + body.evidence)
-        vendor_id = link_supplier_records(conn, LinkSupplier(application_id=application_id), actor['id'])
-        conn.execute('UPDATE vendors SET am_user_id=?,city=?,address=? WHERE id=?',
-                     (actor['id'], body.city, body.address, vendor_id))
+        vendor_id = link_supplier_records(conn, LinkSupplier(
+            application_id=application_id, vendor_id=body.vendor_id, discovery_id=body.lead_id), actor['id'])
+        if body.vendor_id or body.lead_id:
+            account = conn.execute("""SELECT v.status,p.suspended,p.password_hash FROM vendors v
+              JOIN supplier_profiles p ON p.vendor_id=v.id WHERE v.id=?""", (vendor_id,)).fetchone()
+            blocked = (['This supplier is blocked.'] if account['status'] == 'blocked' else
+                       ['This account is suspended.'] if account['suspended'] else
+                       ['This account is already activated.'] if account['password_hash'] else invite_blockers(conn, vendor_id))
+            if blocked:
+                raise HTTPException(409, blocked[0])  # nothing above is saved
+        # An empty field never clears a saved value, and an existing supplier keeps its account manager and email.
+        changes = {'city': body.city, 'address': body.address, 'phone': body.phone, 'website': body.website,
+                   'business_type': body.type, 'product_lines': json.dumps(body.lines) if body.lines else '', 'notes': body.notes}
+        changes = {column: value for column, value in changes.items() if value}
+        conn.execute(f"""UPDATE vendors SET am_user_id=COALESCE(am_user_id,?),email=COALESCE(NULLIF(email,''),?),
+                     {','.join(column + '=?' for column in changes)} WHERE id=?""",
+                     (actor['id'], email, *changes.values(), vendor_id))
     return {'vendor_id': vendor_id}
 
 
@@ -310,6 +351,33 @@ def invite_blockers(conn, vendor_id):
     return blockers
 
 
+SEND_WAIT_MINUTES = 2  # a send that is still queued after this was interrupted and may be repeated
+
+
+def replace_links(conn, vendor_id, keep=''):
+    """Leave one usable invitation link: `keep`, or none when a new one is about to be added."""
+    conn.execute("""UPDATE supplier_access_tokens SET revoked_at=? WHERE vendor_id=? AND purpose='invite' AND id!=?
+                    AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>?""", (now(), vendor_id, keep, now()))
+
+
+def failure_text(exc):
+    """Why an email was not confirmed, in safe words: never the key, the link or what the provider wrote."""
+    if isinstance(exc, HTTPException) and isinstance(exc.detail, str):
+        return exc.detail
+    text = str(exc) if isinstance(exc, mail.ProviderError) else ''
+    code = re.search(r'\bHTTP (\d{3})\b', text)
+    if code:
+        known = {'400': 'The email service did not accept this address or message.',
+                 '401': 'The email service refused our key. Ask an admin to check the email setup.',
+                 '403': 'The email service refused the sender domain, the key or this address.',
+                 '422': 'The email service did not accept this address or message.',
+                 '429': 'The email service got too many requests. Wait a few minutes, then send again.'}
+        return known.get(code[1], f'The email service had a problem (code {code[1]}). Try again in a few minutes.')
+    if 'network failure' in text:
+        return 'The email service could not be reached, so we cannot tell if the email went out. You can send it again.'
+    return 'The email service did not confirm the email. You can send it again.'
+
+
 def send_access(vendor_id, purpose, actor, authorization, resend=False, *, assigned_actor=None, manual=False):
     token = secrets.token_urlsafe(32)
     url = token_url(purpose, token)
@@ -332,13 +400,20 @@ def send_access(vendor_id, purpose, actor, authorization, resend=False, *, assig
             if blocked:
                 raise HTTPException(409, blocked[0])
         active = conn.execute("""
-          SELECT id,status FROM supplier_access_tokens WHERE vendor_id=? AND purpose=? AND expires_at>?
-          AND consumed_at IS NULL AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1
-        """, (vendor_id, purpose, now())).fetchone()
-        if active and (not resend or active['status'] in ('Queued', 'Uncertain')):
-            raise HTTPException(409, 'An active or unreconciled link already exists')
-        if active:
-            conn.execute('UPDATE supplier_access_tokens SET revoked_at=? WHERE id=?', (now(), active['id']))
+          SELECT id,status,created_at FROM supplier_access_tokens WHERE vendor_id=? AND purpose=? AND expires_at>?
+          AND consumed_at IS NULL AND revoked_at IS NULL ORDER BY created_at DESC,rowid DESC
+        """, (vendor_id, purpose, now())).fetchall()
+        if purpose == 'invite':
+            if any(row['status'] == 'Queued' and row['created_at'] > expires(hours=-SEND_WAIT_MINUTES / 60) for row in active):
+                raise HTTPException(409, 'An invitation is being sent right now. Wait two minutes, then check the result.')
+            if active and not resend:
+                raise HTTPException(409, 'An invitation is already active. Send it again to replace it.')
+            if manual:  # the new link works at once; an email replaces the old link only after it was accepted
+                replace_links(conn, vendor_id)
+        elif active:
+            if not resend or active[0]['status'] in ('Queued', 'Uncertain'):
+                raise HTTPException(409, 'An active or unreconciled link already exists')
+            conn.execute('UPDATE supplier_access_tokens SET revoked_at=? WHERE id=?', (now(), active[0]['id']))
         days = min(30, max(1, int(os.getenv('SUPPLIER_INVITE_DAYS', '7'))))
         expiry = expires(days=days) if purpose == 'invite' else expires(hours=1)
         conn.execute("""
@@ -347,7 +422,7 @@ def send_access(vendor_id, purpose, actor, authorization, resend=False, *, assig
         """, (identifier, vendor_id, profile['email'], purpose, digest(token), expiry, now(), 'Link created' if manual else 'Queued'))
         if manual:
             audit(conn, vendor_id, actor, 'Invitation link created for manual delivery', identifier)
-            return {'id': identifier, 'status': 'Link created', 'mode': 'manual', 'invitation_url': url}
+            return {'id': identifier, 'status': 'Link created', 'mode': 'manual', 'invitation_url': url, 'recipient': profile['email']}
         audit(conn, vendor_id, actor, 'Access email queued', identifier)
     title = 'Activate your supplier account' if purpose == 'invite' else 'Reset your supplier password'
     payload = {'from': mail.config()['from'], 'to': [profile['email']], 'subject': title,
@@ -361,14 +436,17 @@ def send_access(vendor_id, purpose, actor, authorization, resend=False, *, assig
         with connection() as conn:
             conn.execute('UPDATE supplier_access_tokens SET status=? WHERE id=?', ('Failed' if definite else 'Uncertain', identifier))
             audit(conn, vendor_id, actor, 'Access email failed', identifier)
-        raise HTTPException(503, 'Email was not confirmed. Check the invitation history.') from None
+        raise HTTPException(503, failure_text(exc)) from None
     with connection() as conn:
         conn.execute('UPDATE supplier_access_tokens SET provider_id=?,status=? WHERE id=?',
                      (result['id'], result['status'], identifier))
+        if purpose == 'invite':
+            replace_links(conn, vendor_id, identifier)
         audit(conn, vendor_id, actor, 'Access email submitted', identifier)
         if result.get('outbox_file'):
             audit(conn, vendor_id, actor, 'Access email written to mock outbox', identifier + ' ' + result['outbox_file'])
-    return {'id': identifier, 'status': result['status'], 'mode': email_mode(), 'outbox_file': result.get('outbox_file')}
+    return {'id': identifier, 'status': result['status'], 'mode': email_mode(), 'outbox_file': result.get('outbox_file'),
+            'recipient': profile['email']}
 
 
 class Invite(BaseModel):

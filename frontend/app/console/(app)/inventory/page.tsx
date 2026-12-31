@@ -1,3 +1,4 @@
+import MoreMenu from "@/components/console/MoreMenu";
 import { inventoryFreshness } from "@/lib/trade/inventory-freshness";
 import CatalogInventory from "@/components/console/CatalogInventory";
 import Link from "next/link";
@@ -10,7 +11,7 @@ import { FAMILIES, FLUTES, LINES, ORIGIN_CITIES, PLIES } from "@/lib/trade/catal
 import { lanes, pcsPer40, pricingSettings, quote, usd, CFR_ESTIMATE_LABEL } from "@/lib/trade/pricing";
 import PricingNotes from "@/components/console/PricingNotes";
 import { PageHead, Panel, Pill, Td, Th, fmtDate, fmtInt, statusTone } from "@/components/console/ui";
-import { FilterField } from "@/components/console/workspace";
+import { FilterActions, FilterField } from "@/components/console/workspace";
 
 export const metadata = { title: "Uploaded lots" };
 
@@ -30,13 +31,14 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHead title="Uploaded lots" sub={<>{fmtInt(total.n)} lots · {fmtInt(total.pcs)} pcs · {fmtInt(total.cbm)} CBM shipping volume</>}>
-        {canSeeCosts && <a href={`/api/console/inventory/export?${qs({})}`} className="btn btn-line !h-10 text-ink"><Download className="size-4" />Export</a>}
-        {user.role === "admin" && <Link href="/console/uploads/new" className="btn btn-ink !h-10">Upload a list</Link>}
+        {user.role === "admin" && <Link href="/console/uploads/new" className="btn btn-ink">Upload a list</Link>}
+        {canSeeCosts && (user.role === "admin" ? <MoreMenu items={[{ label: "Export to Excel", href: `/api/console/inventory/export?${qs({})}` }]} />
+          : <a href={`/api/console/inventory/export?${qs({})}`} className="btn"><Download className="size-4" />Export</a>)}
       </PageHead>
 
       {view === "pricing" && <PricingNotes cfr={!!f.port} volume />}
       <Panel className="mb-4 p-3">
-        <form className="flex flex-wrap items-end gap-3">
+        <form className="flex flex-wrap items-end gap-3" role="search">
           <FilterField label="Search"><input name="q" defaultValue={f.q} placeholder="Ref, SKU, vendor, description…" className="field !min-h-[38px] !w-64 !py-1.5 text-sm" /></FilterField>
           <FilterField label="Supplier"><select name="vendor" defaultValue={f.vendor ?? ""} className={`${sel} max-w-56`}><option value="">All vendors</option>{vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></FilterField>
           <FilterField label="Product"><select name="line" defaultValue={f.line ?? ""} className={sel}><option value="">All products</option>{LINES.map((x) => <option key={x}>{x}</option>)}</select></FilterField>
@@ -55,12 +57,11 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
             </div>
           </details>
           <input type="hidden" name="view" value={view} />
-          <button className="btn btn-ink !h-[38px] !px-4 text-sm">Apply</button>
-          <Link href="/console/inventory" className="self-center px-2 text-sm text-stone hover:text-ink">Reset</Link>
-          <span className="ml-auto flex overflow-hidden rounded-[6px] border border-line text-sm">
-            {canSeeCosts && <Link href={`?${qs({ view: "pricing" })}`} className={`px-3 py-1.5 ${view === "pricing" ? "bg-ink text-white" : "bg-white"}`}>Pricing</Link>}
-            <Link href={`?${qs({ view: "specs" })}`} className={`px-3 py-1.5 ${view === "specs" ? "bg-ink text-white" : "bg-white"}`}>Specs</Link>
+          <span className="flex h-10 overflow-hidden rounded-[6px] border border-line text-sm" role="group" aria-label="Columns">
+            {canSeeCosts && <Link href={`?${qs({ view: "pricing" })}`} className={`inline-flex items-center px-3 ${view === "pricing" ? "bg-ink text-white" : "bg-white"}`}>Pricing</Link>}
+            <Link href={`?${qs({ view: "specs" })}`} className={`inline-flex items-center px-3 ${view === "specs" ? "bg-ink text-white" : "bg-white"}`}>Specs</Link>
           </span>
+          <FilterActions resetHref="/console/inventory" />
         </form>
       </Panel>
 

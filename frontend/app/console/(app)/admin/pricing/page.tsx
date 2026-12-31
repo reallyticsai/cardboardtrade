@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
@@ -51,11 +50,7 @@ export default async function Pricing({searchParams}: {searchParams: Promise<{sa
   const num = (name: string, v: number, step = "any") => <input name={name} type="number" step={step} defaultValue={v} className="field !min-h-[34px] !w-24 !py-1 text-right text-sm tabular-nums" />;
   return (
     <>
-      <PageHead title="Container pricing" sub="Settings and indicative freight rates behind the container price list.">
-        <Link href="/console/admin/agents/buyer-discovery?tab=Export%20Quotations" className="btn btn-line">
-          Manage shipment-specific export quotations
-        </Link>
-      </PageHead>
+      <PageHead title="Container pricing" sub="Settings and indicative freight rates behind the container price list." />
       {saveError && <Notice tone="bad">{readNotice(saveError)}</Notice>}{saved && <Notice tone="good">Pricing and freight settings saved.</Notice>}
       <PricingNotes cfr volume settingsLink={false} />
       <div className="space-y-6">
